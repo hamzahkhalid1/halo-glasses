@@ -158,6 +158,12 @@
   .sw input[type=checkbox]:checked { background:rgba(95,230,255,.3); border-color:var(--hud); }
   .sw input[type=checkbox]:checked::after { left:21px; background:var(--hud2); box-shadow:0 0 8px var(--hud); }
   input[type=range] { width:100%; accent-color:var(--hud); }
+  .seg { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+  .seg button { border:1px solid var(--line); background:var(--panel2); border-radius:10px; padding:9px 6px; font-weight:600; font-size:12.5px; color:var(--fg); text-align:center; }
+  .seg button small { display:block; font:500 9.5px var(--mono); color:var(--mute); letter-spacing:.04em; margin-top:2px; font-weight:400; }
+  .seg button[aria-checked="true"] { border-color:var(--hud); color:var(--hud2); background:rgba(95,230,255,.12); box-shadow:0 0 16px rgba(95,230,255,.18); }
+  .prog { height:6px; background:rgba(95,230,255,.1); border-radius:99px; overflow:hidden; margin-top:8px; }
+  .prog i { display:block; height:100%; width:0; background:linear-gradient(90deg, var(--hud), var(--hud2)); transition:width .3s; }
 
   /* tabs */
   nav { position:fixed; left:0; right:0; bottom:0; height:calc(var(--tabh) + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom);
@@ -300,9 +306,22 @@
   <!-- ============ SETTINGS ============ -->
   <section class="view-pane" id="view-set" role="tabpanel" aria-label="Settings">
     <div class="panel set">
-      <p class="lab" style="margin:0"><span>Claude</span></p>
-      <input id="key" type="password" placeholder="Claude API key (stays on this phone)" autocomplete="off">
-      <input id="model" type="text" placeholder="Model">
+      <p class="lab" style="margin:0"><span>Answers come from</span><b id="engineNow"></b></p>
+      <div class="seg" id="engine" role="radiogroup" aria-label="Answer engine">
+        <button role="radio" data-e="device">On-device AI<small>free · private</small></button>
+        <button role="radio" data-e="basic">Built-in<small>instant · no download</small></button>
+        <button role="radio" data-e="claude">Claude<small>smartest · API key</small></button>
+      </div>
+      <div id="deviceBox">
+        <button class="btn" id="llmDl" style="width:100%">Download on-device AI (~270–370 MB, once)</button>
+        <div class="prog" id="llmProg" hidden><i></i></div>
+        <div class="note" id="llmNote">Runs entirely on this phone: questions never leave it. It's small, so answers are short and sometimes wrong. Download on Wi-Fi.</div>
+      </div>
+      <div id="claudeBox" class="set">
+        <input id="key" type="password" placeholder="Claude API key (stays on this phone)" autocomplete="off">
+        <input id="model" type="text" placeholder="Model">
+      </div>
+      <div class="note" style="margin:0">Time, date, what's in view, counting, what you saw earlier and simple math are always answered instantly, with any engine.</div>
     </div>
     <div class="panel set">
       <p class="lab" style="margin:0"><span>Voice</span></p>
@@ -572,37 +591,144 @@ function showAnswer(text) {
 $('pushBtn').onclick = () => { const t = $('pushTxt').value.trim(); if (!t) return; lastAnswer = t; answerUntil = Date.now() + 15000; show(t); $('pushTxt').value = ''; };
 $('pushTxt').onkeydown = e => { if (e.key === 'Enter') $('pushBtn').click(); };
 
-// ---------- Claude ----------
+// ---------- answer engines ----------
+const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+const LLM_ID = 'HuggingFaceTB/SmolLM2-360M-Instruct';
+let engine = store.get('halo_link_engine') || (store.get('halo_key') ? 'claude' : 'device');
+function setEngine(e) {
+  engine = e; store.set('halo_link_engine', e);
+  document.querySelectorAll('#engine button').forEach(b => b.setAttribute('aria-checked', b.dataset.e === e));
+  $('deviceBox').hidden = e !== 'device'; $('claudeBox').hidden = e !== 'claude';
+  $('engineNow').textContent = { device: llm ? 'on-device · ready' : 'on-device · not downloaded', basic:'built-in', claude:'claude' }[e];
+}
+document.querySelectorAll('#engine button').forEach(b => b.onclick = () => setEngine(b.dataset.e));
+
+// --- built-in answers: instant, free, work with any engine ---
+const plural = { people:'person', persons:'person', men:'person', women:'person', kids:'person', children:'person', mice:'mouse', knives:'knife', buses:'bus', glasses:'wine glass' };
+const alias = { bike:'bicycle', motorbike:'motorcycle', phone:'cell phone', mobile:'cell phone', sofa:'couch', plant:'potted plant', tv:'tv', television:'tv', computer:'laptop', bag:'backpack', ball:'sports ball', guy:'person', man:'person', woman:'person', kid:'person', child:'person', puppy:'dog', kitten:'cat', lorry:'truck' };
+const singular = w => { w = plural[w] || w.replace(/ies$/, 'y').replace(/(ch|sh|x)es$/, '$1').replace(/s$/, ''); return alias[w] || w; };
+function listObjects(dets) {
+  const counts = {}; dets.forEach(d => counts[d.class] = (counts[d.class] || 0) + 1);
+  const parts = Object.entries(counts).map(([c, n]) => n > 1 ? `${n} ${c === 'person' ? 'people' : c + 's'}` : `${/^[aeiou]/.test(c) ? 'an' : 'a'} ${c}`);
+  return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0];
+}
+function mathAnswer(q) {
+  let e = q.toLowerCase().replace(/^(what is|what's|whats|calculate|compute)\s+/, '').replace(/\?$/, '')
+    .replace(/plus/g, '+').replace(/minus/g, '-').replace(/(times|multiplied by|x)/g, '*').replace(/(divided by|over)/g, '/').replace(/percent of/g, '/100*');
+  if (!/\d/.test(e) || !/^[\d\s+\-*/().]+$/.test(e) || !/[+\-*/]/.test(e)) return null;
+  try { const v = Function('"use strict";return (' + e + ')')(); if (!isFinite(v)) return null; return `${e.replace(/\s+/g, ' ').trim().replace(/\*/g, '×').replace(/\//g, '÷')} = ${+v.toFixed(6)}`; } catch { return null; }
+}
+function localAnswer(q, includeScene) {
+  const s = q.toLowerCase().replace(/[?.!]/g, '').trim();
+  const now = new Date();
+  if (/\b(what time|the time|time is it)\b/.test(s)) return `It's ${now.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' })}.`;
+  if (/\b(what day|the date|today's date|what's today|which day)\b/.test(s)) return `Today is ${now.toLocaleDateString([], { weekday:'long', month:'long', day:'numeric' })}.`;
+  let m = s.match(/how many (\w+(?: \w+)?)/);
+  if (m) {
+    const c = singular(m[1].replace(/ (are|is|can|do|in|here|there).*$/, ''));
+    const n = lastDets.filter(d => d.class === c).length;
+    return n ? `I can see ${n} ${c === 'person' ? (n > 1 ? 'people' : 'person') : c + (n > 1 ? 's' : '')}.` : `I don't see any ${c === 'person' ? 'people' : c + 's'} right now.`;
+  }
+  if (/\b(what did i see|what have i seen|seen (earlier|before|today)|see earlier|earlier today)\b/.test(s)) {
+    const rows = [...memory.entries()].sort((a, b) => b[1].last - a[1].last).slice(0, 4);
+    return rows.length ? 'Earlier: ' + rows.map(([c, e]) => `${c} (${ago(e.last)})`).join(', ') + '.' : 'I haven\'t seen anything yet this session.';
+  }
+  m = s.match(/(?:did|have) i (?:see|seen|pass|passed) (?:a |an |any |my |the )?(\w+(?: \w+)?)/);
+  if (m) {
+    const c = singular(m[1]), e = memory.get(c);
+    return e ? `Yes, I saw ${/^[aeiou]/.test(c) ? 'an' : 'a'} ${c} ${ago(e.last)}.` : `No, I haven't seen ${/^[aeiou]/.test(c) ? 'an' : 'a'} ${c} this session.`;
+  }
+  const math = mathAnswer(s); if (math) return math;
+  if (/^(hi|hello|hey|yo)( halo)?$/.test(s)) return 'Hi! Ask me what I see, or anything else.';
+  if (/^(thanks|thank you|cheers)/.test(s)) return 'You\'re welcome.';
+  if (includeScene && /\b(what am i looking at|what do you see|what can you see|what is this|what's this|whats this|describe( the scene)?|what's in front|what is in front|look)\b/.test(s))
+    return lastDets.length ? `I see ${listObjects(lastDets)}.` : (mode === 'offline' ? 'No camera connected yet.' : 'I don\'t recognize anything right now.');
+  return null;
+}
+
+// --- on-device AI (SmolLM2, runs in this browser) ---
+let llm = null, llmLoading = null;
+function loadLlm() {
+  if (llm) return Promise.resolve(llm);
+  if (!llmLoading) llmLoading = (async () => {
+    $('llmDl').disabled = true; $('llmDl').textContent = 'Downloading on-device AI...'; $('llmProg').hidden = false;
+    const { pipeline } = await import(TJS);
+    let gpu = false; try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch {}
+    const loaded = {}, totals = {};
+    llm = await pipeline('text-generation', LLM_ID, {
+      device: gpu ? 'webgpu' : 'wasm', dtype: gpu ? 'q4f16' : 'q8',
+      progress_callback: p => {
+        if (p.status !== 'progress' || !p.total) return;
+        loaded[p.file] = p.loaded; totals[p.file] = p.total;
+        const L = Object.values(loaded).reduce((a, b) => a + b, 0), T = Object.values(totals).reduce((a, b) => a + b, 0);
+        $('llmProg').firstChild.style.width = (L / T * 100) + '%';
+        $('llmDl').textContent = `Downloading on-device AI... ${Math.round(L / 1e6)} / ${Math.round(T / 1e6)} MB`;
+      }
+    });
+    $('llmDl').textContent = `On-device AI ready ✓ (${gpu ? 'GPU' : 'CPU'})`; $('llmProg').hidden = true;
+    store.set('halo_link_llm', '1'); setEngine(engine);
+    return llm;
+  })().catch(e => { llmLoading = null; $('llmDl').disabled = false; $('llmDl').textContent = 'Retry download'; $('llmProg').hidden = true; $('llmNote').textContent = 'Download failed: ' + e.message; throw e; });
+  return llmLoading;
+}
+$('llmDl').onclick = () => loadLlm().catch(() => {});
+function systemPrompt() {
+  const seen = [...memory.entries()].map(([c, m]) => `${c} (last seen ${ago(m.last)})`).join(', ') || 'nothing yet';
+  return `You are HALO, an assistant on a pair of smart glasses with a tiny monochrome display. Answer in one short sentence, under 110 characters, plain text, no markdown or emoji. Current time: ${new Date().toString()}. The camera currently detects: ${summary()}. Seen earlier this session: ${seen}.`;
+}
+function trimAnswer(t) {
+  t = t.replace(/[*#_`]/g, '').replace(/\s+/g, ' ').trim();
+  const s = t.match(/^.*?[.!?](\s|$)/); if (s && s[0].length >= 20) t = s[0].trim();
+  return t.length > 140 ? t.slice(0, 137).replace(/\s\S*$/, '') + '...' : t;
+}
+async function deviceAnswer(q) {
+  const m = await loadLlm();
+  const messages = [{ role:'system', content: systemPrompt() }, ...history.slice(-4), { role:'user', content:q }];
+  const out = await m(messages, { max_new_tokens: 48, do_sample: false, repetition_penalty: 1.15 });
+  return trimAnswer(out[0].generated_text.at(-1).content || '');
+}
+async function claudeAnswer(q, key) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method:'POST',
+    headers:{ 'content-type':'application/json', 'x-api-key':key, 'anthropic-version':'2023-06-01',
+              'anthropic-dangerous-direct-browser-access':'true' },
+    body: JSON.stringify({ model: $('model').value.trim() || 'claude-haiku-5-5', max_tokens: 120, system: systemPrompt(),
+                           messages: [...history.slice(-6), { role:'user', content:q }] })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || res.status);
+  return data.content.filter(b => b.type === 'text').map(b => b.text).join(' ').trim();
+}
+
+// ---------- asking ----------
 const history = [];
+function reply(q, text) {
+  history.push({ role:'user', content:q }, { role:'assistant', content:text });
+  if (history.length > 12) history.splice(0, history.length - 12);
+  log('halo', text); showAnswer(text);
+}
 async function ask(q) {
   q = q.trim(); if (!q) return;
   log('you', q);
   if (/^repeat( (that|the last answer))?$/i.test(q)) { if (lastAnswer) { log('halo', lastAnswer); showAnswer(lastAnswer); } return; }
   const key = $('key').value.trim();
-  if (!key) { const t = `I see ${summary()}. Add a Claude API key in Settings for full answers.`; log('halo', t); showAnswer(t); return; }
-  showAnswer('Thinking...');
-  const seen = [...memory.entries()].map(([c, m]) => `${c} (last seen ${ago(m.last)})`).join(', ') || 'nothing yet';
-  history.push({ role:'user', content:q });
+  const local = localAnswer(q, engine !== 'claude' || !key);
+  if (local) return reply(q, local);
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method:'POST',
-      headers:{ 'content-type':'application/json', 'x-api-key':key, 'anthropic-version':'2023-06-01',
-                'anthropic-dangerous-direct-browser-access':'true' },
-      body: JSON.stringify({
-        model: $('model').value.trim() || 'claude-haiku-5-5', max_tokens: 120,
-        system: `You are HALO, an assistant on a pair of smart glasses with a tiny monochrome display. Answer in one short sentence, under 110 characters, plain text, no markdown or emoji. Current time: ${new Date().toString()}. The camera currently detects: ${summary()}. Seen earlier this session: ${seen}.`,
-        messages: history.slice(-8)
-      })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error?.message || res.status);
-    const text = data.content.filter(b => b.type === 'text').map(b => b.text).join(' ').trim();
-    history.push({ role:'assistant', content:text });
-    log('halo', text); showAnswer(text);
+    if (engine === 'claude') {
+      if (!key) return reply(q, 'Add a Claude API key in Settings, or switch to the free on-device AI.');
+      showAnswer('Thinking...');
+      return reply(q, await claudeAnswer(q, key));
+    }
+    if (engine === 'device') {
+      if (!llm && !llmLoading) return reply(q, 'Download the on-device AI in Settings to ask anything. I can already tell you what I see.');
+      showAnswer(llm ? 'Thinking...' : 'Loading AI...');
+      return reply(q, await deviceAnswer(q) || 'Sorry, I don\'t know.');
+    }
+    return reply(q, lastDets.length ? `I see ${listObjects(lastDets)}. For other questions, turn on the on-device AI in Settings.` : 'I can tell you what I see, the time, the date or what you saw earlier.');
   } catch (e) {
-    history.pop();
-    log('sys', 'AI error: ' + e.message);
-    showAnswer(`I see ${summary()}.`);
+    log('sys', (engine === 'claude' ? 'Claude' : 'On-device AI') + ' error: ' + e.message);
+    showAnswer(lastDets.length ? `I see ${listObjects(lastDets)}.` : 'Something went wrong.');
   }
 }
 $('ask').onclick = () => { ask($('q').value); $('q').value = ''; };
@@ -744,7 +870,7 @@ function loadAsr() {
   if (!asrLoading) asrLoading = (async () => {
     $('voiceState').textContent = 'Downloading voice model (first time only)...';
     $('preload').textContent = 'Downloading voice model...';
-    const { pipeline } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2');
+    const { pipeline } = await import(TJS);
     asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en');
     $('voiceState').textContent = 'Voice ready.'; $('preload').textContent = 'Voice model ready ✓'; $('preload').disabled = true;
     return asr;
@@ -758,7 +884,8 @@ async function transcribe(samples16k) {
   $('voiceState').textContent = 'Turning speech into text...';
   const m = await loadAsr();
   const out = await m(samples16k);
-  const text = (out.text || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+  let text = (out.text || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+  if (/^(you|thank you|thanks for watching|bye|okay|\.+)[.!]?$/i.test(text)) text = '';   // words the speech model invents on silence or noise
   $('voiceState').textContent = text ? '' : 'Didn\'t catch that.';
   return text;
 }
@@ -826,6 +953,8 @@ talk.addEventListener('pointerdown', e => { e.preventDefault(); talk.setPointerC
 ['pointerup', 'pointercancel'].forEach(ev => talk.addEventListener(ev, () => { if (!talk.classList.contains('on')) return; talk.classList.remove('on'); talk.innerHTML = 'HOLD<br>TO TALK'; stopPhoneMic(); }));
 
 setMode('offline');
+setEngine(engine);
+if (store.get('halo_link_llm') === '1') loadLlm().catch(() => {});   // cached after the first download
 renderDetChips();
 show('HALO\nready');
 </script>
