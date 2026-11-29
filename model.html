@@ -20,15 +20,16 @@
   #bar { position:absolute; bottom:max(20px, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
     display:flex; gap:6px; flex-wrap:wrap; justify-content:center; padding:6px;
     background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); border-radius:999px; backdrop-filter:blur(10px);
-    max-width:calc(100vw - 32px); }
+    width:max-content; max-width:calc(100vw - 32px); }
   button { background:transparent; border:0; color:var(--fg); padding:8px 15px; font:500 12.5px var(--font);
     cursor:pointer; letter-spacing:.04em; border-radius:999px; transition:background .2s, color .2s; }
   button:hover { background:rgba(255,255,255,.07); }
   button:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
   button.on { background:var(--gold); color:#1d160b; }
+  button:disabled { opacity:.35; cursor:default; background:transparent; }
   #styles { position:absolute; bottom:calc(max(20px, env(safe-area-inset-bottom)) + 62px); left:50%; transform:translateX(-50%);
     display:flex; align-items:center; gap:10px; padding:8px 14px; border-radius:999px;
-    background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); backdrop-filter:blur(10px); }
+    background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); backdrop-filter:blur(10px); width:max-content; }
   #styles .sw { width:24px; height:24px; padding:0; border-radius:50%; border:2px solid transparent;
     box-shadow:inset 0 0 0 1px rgba(255,255,255,.25); }
   #styles .sw.on { border-color:var(--gold); background-clip:padding-box; }
@@ -58,7 +59,7 @@
 <div id="title">
   <h1>HAL<span>O</span></h1>
   <p>Smart glasses concept · thin metal frame · tinted lenses · ~12 cm wide · ~38 g target</p>
-  <div id="hint">Drag to rotate · scroll to zoom · pick a finish below · X-ray shows what's inside · with HUD on, the display is visible from behind only</div>
+  <div id="hint">Drag to rotate · scroll to zoom · pick a finish below · X-ray shows what's inside · with HUD on, the display is visible from behind only · Wearer view looks out through the lens</div>
 </div>
 <div id="info" hidden><button class="x" id="infoClose" aria-label="Close">✕</button><h2 id="infoTitle"></h2><div id="infoBody"></div><div class="part" id="infoPart"></div></div>
 <div id="styles" role="group" aria-label="Frame finish"><span id="styleName"></span></div>
@@ -67,6 +68,7 @@
   <button id="bExplode">Exploded</button>
   <button id="bCam">HUD on</button>
   <button id="bShade">Sun shade</button>
+  <button id="bWear">Wearer view</button>
   <button id="bRotate" class="on">Rotate</button>
 </div>
 
@@ -140,7 +142,7 @@ const M = {
             clearcoat:1, iridescence:1, iridescenceIOR:1.6, side:THREE.DoubleSide }),
   waveguide: new THREE.MeshBasicMaterial({ color:0x9fefff, transparent:true, opacity:.03, side:THREE.BackSide, depthWrite:false }),   // faint, wearer side only
   // BackSide = drawn only toward the wearer (-z). From the front the lens stays blank: no light leaks out.
-  hudImg: new THREE.MeshBasicMaterial({ color:0x5fe6ff, transparent:true, opacity:0, side:THREE.BackSide, depthWrite:false }),
+  hudImg: new THREE.MeshBasicMaterial({ color:0x5fe6ff, transparent:true, opacity:0, side:THREE.BackSide, depthWrite:false, blending:THREE.AdditiveBlending }),
   pinhole: new THREE.MeshStandardMaterial({ color:0x111316, roughness:.05, metalness:.9 }),
   ledOff: new THREE.MeshStandardMaterial({ color:0x2a2420, roughness:.4, metalness:.6 }),
   pad:    new THREE.MeshPhysicalMaterial({ color:0xf1ece6, transparent:true, opacity:.55, roughness:.25 }),
@@ -255,9 +257,58 @@ const lenses = part([0,0,.9], {}, side(mesh(lensGeo, M.lens, LX, 0, 0), 1), side
 
 // waveguide display region, built into the right lens (wearer's right = -x)
 const waveguide = part([0,0,.9], {},
-  mesh(new THREE.PlaneGeometry(1.7, 1.0), M.waveguide, -LX+.1, .4, .012),
-  mesh(new THREE.PlaneGeometry(1.4, .75), M.hudImg,    -LX+.1, .4, .016));
+  mesh(new THREE.PlaneGeometry(1.7, 1.0), M.waveguide, -LX+.1, .4, -.012),   // inner layer: on the wearer's side of the tint
+  mesh(new THREE.PlaneGeometry(1.4, .75), M.hudImg,    -LX+.1, .4, -.016));
 
+// sample HUD image. Drawn mirrored, because the plane is seen from behind (the wearer's side).
+{
+  const c = document.createElement('canvas'); c.width = 560; c.height = 300;
+  const g = c.getContext('2d');
+  g.translate(560, 0); g.scale(-1, 1);
+  g.strokeStyle = g.fillStyle = '#b8fbff'; g.lineWidth = 6; g.lineCap = 'round';
+  g.font = '600 30px Space Grotesk, Segoe UI, sans-serif';
+  g.fillText('HALO', 22, 44);
+  g.font = '500 26px Space Grotesk, Segoe UI, sans-serif';
+  g.textAlign = 'right'; g.fillText('14:32  ·  18°', 538, 44); g.textAlign = 'left';
+  // detection brackets around an object
+  const bx = 252, by = 84, bw = 246, bh = 142, k = 28;
+  [[bx,by,1,1],[bx+bw,by,-1,1],[bx,by+bh,1,-1],[bx+bw,by+bh,-1,-1]].forEach(([x,y,sx,sy]) => {
+    g.beginPath(); g.moveTo(x, y + k*sy); g.lineTo(x, y); g.lineTo(x + k*sx, y); g.stroke(); });
+  g.fillText('bicycle 91%', bx, by - 12);
+  g.fillText('Bus stop', 22, 128); g.fillText('in 120 m', 22, 160);
+  g.font = '400 22px Space Grotesk, Segoe UI, sans-serif';
+  g.globalAlpha = .8; g.fillText('Tap the arm to talk', 22, 270);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  M.hudImg.map = tex; M.hudImg.color.set(0xffffff); M.hudImg.needsUpdate = true;
+}
+
+// simple outside scene, shown only in the wearer's view
+const world = new THREE.Group(); world.visible = false; scene.add(world);
+{
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0,0,0,300); sky.addColorStop(0,'#8fc3ea'); sky.addColorStop(1,'#e8f1f6');
+  g.fillStyle = sky; g.fillRect(0,0,1024,300);
+  let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let x = -20; x < 1024; x += 60 + rnd()*50) {                 // buildings
+    const w = 50 + rnd()*70, h = 90 + rnd()*170, shade = 150 + rnd()*60 | 0;
+    g.fillStyle = `rgb(${shade},${shade-8},${shade-20})`; g.fillRect(x, 300-h, w, h);
+    g.fillStyle = 'rgba(60,80,100,.35)';
+    for (let wy = 300-h+12; wy < 290; wy += 22) for (let wx = x+8; wx < x+w-10; wx += 16) g.fillRect(wx, wy, 8, 12);
+  }
+  g.fillStyle = '#7d8084'; g.fillRect(0,300,1024,212);              // road
+  g.fillStyle = '#b9b6ae'; g.fillRect(0,300,1024,26);               // pavement
+  g.fillStyle = '#f2f2f2'; for (let x = 0; x < 1024; x += 90) g.fillRect(x, 410, 50, 8);
+  // a parked bicycle, matching the HUD's detection box
+  g.strokeStyle = '#222'; g.lineWidth = 5;
+  const wheel = (x) => { g.beginPath(); g.arc(x, 302, 22, 0, Math.PI*2); g.stroke(); };
+  wheel(503); wheel(565);
+  g.beginPath(); g.moveTo(503,302); g.lineTo(528,274); g.lineTo(558,274); g.lineTo(565,302); g.moveTo(528,274); g.lineTo(537,302); g.lineTo(503,302); g.stroke();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const plane = mesh(new THREE.PlaneGeometry(160, 80), new THREE.MeshBasicMaterial({ map:tex }), -LX, 7.4, 40);
+  plane.rotation.y = Math.PI;   // face back toward the wearer
+  world.add(plane);
+}
 // sun shade (magnetic clip-on)
 const shadeGeo = new THREE.ShapeGeometry(lensOutline(new THREE.Shape(), 1.01, 1.01), 40);
 const shade = part([0,0,3], {}, side(mesh(shadeGeo, M.shade, LX, 0, .3), 1), side(mesh(shadeGeo, M.shade, LX, 0, .3), -1));
@@ -406,6 +457,28 @@ $('bCam').onclick = () => { camOn = !camOn; $('bCam').classList.toggle('on', cam
 $('bShade').onclick = () => { shade.visible = !shade.visible; $('bShade').classList.toggle('on', shade.visible); };
 $('bRotate').onclick = () => { controls.autoRotate = !controls.autoRotate; $('bRotate').classList.toggle('on', controls.autoRotate); };
 
+// wearer view: put the camera where your right eye sits, looking out through the lens
+let wearer = false, saved3D = null, hudBefore = false;
+const EYE = new THREE.Vector3(-LX, .35, -1.7), LOOK = new THREE.Vector3(-LX, .5, 40);
+$('bWear').onclick = () => {
+  wearer = !wearer; $('bWear').classList.toggle('on', wearer);
+  if (wearer) {
+    saved3D = { pos:camera.position.clone(), target:controls.target.clone(), fov:camera.fov, rot:controls.autoRotate };
+    if (explodeTarget) $('bExplode').click();
+    if (xray) setXray(false);
+    hudBefore = camOn; camOn = true; $('bCam').classList.add('on');
+    controls.enabled = false; controls.autoRotate = false;
+    camera.position.copy(EYE); camera.fov = 72; camera.updateProjectionMatrix(); camera.lookAt(LOOK);
+    world.visible = true; info.hidden = true;
+  } else {
+    camera.position.copy(saved3D.pos); controls.target.copy(saved3D.target); camera.fov = saved3D.fov; camera.updateProjectionMatrix();
+    controls.autoRotate = saved3D.rot; controls.enabled = true;
+    camOn = hudBefore; $('bCam').classList.toggle('on', camOn);
+    world.visible = false;
+  }
+  ['bXray','bExplode','bRotate'].forEach(id => $(id).disabled = wearer);
+};
+
 addEventListener('resize', () => {
   camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
 });
@@ -419,8 +492,8 @@ function tick() {
   parts.forEach(p => p.group.position.copy(p.base).addScaledVector(p.explode, e));
   internals.forEach(g => g.visible = xray || explodeT > .02);
   M.accent.emissiveIntensity = 1 + .35 * Math.sin(t*2.2);
-  M.hudImg.opacity += ((camOn ? .55 + .15*Math.sin(t*3) : 0) - M.hudImg.opacity) * .1;
-  controls.update();
+  M.hudImg.opacity += ((camOn ? (wearer ? .95 : .55 + .15*Math.sin(t*3)) : 0) - M.hudImg.opacity) * .1;
+  if (wearer) camera.lookAt(LOOK); else controls.update();
   renderer.render(scene, camera);
 
   const showAll = xray || explodeT > .02;
