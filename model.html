@@ -57,7 +57,7 @@
 <body>
 <div id="title">
   <h1>HAL<span>O</span></h1>
-  <p>Smart glasses concept · soft cat-eye acetate · ~12 cm wide · ~38 g target</p>
+  <p>Smart glasses concept · squared acetate · ~12 cm wide · ~38 g target</p>
   <div id="hint">Drag to rotate · scroll to zoom · pick a finish below · X-ray shows what's inside · with HUD on, the display is visible from behind only</div>
 </div>
 <div id="info" hidden><button class="x" id="infoClose" aria-label="Close">✕</button><h2 id="infoTitle"></h2><div id="infoBody"></div><div class="part" id="infoPart"></div></div>
@@ -209,15 +209,16 @@ function applyStyle(i) {
 const box = (w,h,d,r=.12) => new RoundedBoxGeometry(w,h,d,3,Math.min(r, w/2-.005, h/2-.005, d/2-.005));
 const mesh = (g,m,x=0,y=0,z=0) => { const o = new THREE.Mesh(g,m); o.position.set(x,y,z); return o; };
 
-// soft cat-eye outline: outer side is +x, with a gentle lift at the top outer corner
-function catEye(p, sx = 1, sy = 1, oy = 0) {
+// squared lens outline: outer side is +x, flat level top, tight corners, softer bottom
+function lensOutline(p, sx = 1, sy = 1, oy = 0) {
   const P = (x, y) => [x*sx, y*sy + oy];
-  p.moveTo(...P(-.3, -1.62));
-  p.bezierCurveTo(...P(1.55,-1.78), ...P(2.45,-1.25), ...P(2.58,-.3));
-  p.bezierCurveTo(...P(2.7, .6), ...P(2.98,1.58), ...P(2.74,1.98));
-  p.bezierCurveTo(...P(2.4,2.22), ...P(.6,1.86), ...P(-1.25,1.72));
-  p.bezierCurveTo(...P(-2.25,1.66), ...P(-2.48,1.2), ...P(-2.48,.4));
-  p.bezierCurveTo(...P(-2.48,-.9), ...P(-2.0,-1.55), ...P(-.3,-1.62));
+  p.moveTo(...P(-.2, -1.5));
+  p.bezierCurveTo(...P(1.6,-1.56), ...P(2.48,-1.3), ...P(2.6,-.45));      // bottom, rounding up to the outer side
+  p.bezierCurveTo(...P(2.68, .3), ...P(2.7,1.3), ...P(2.66,1.52));         // straight outer side
+  p.bezierCurveTo(...P(2.62,1.78), ...P(2.45,1.8), ...P(2.1,1.8));          // tight, low outer corner
+  p.lineTo(...P(-2.05,1.8));                                               // flat, level brow line
+  p.bezierCurveTo(...P(-2.42,1.8), ...P(-2.5,1.62), ...P(-2.5,1.3));       // tight inner corner
+  p.bezierCurveTo(...P(-2.5,-.7), ...P(-2.1,-1.46), ...P(-.2,-1.5));
   return p;
 }
 
@@ -235,11 +236,11 @@ const side = (o, s) => { if (s < 0) { o.position.x *= -1; o.scale.x *= -1; } ret
 
 // ---------- front frame (one piece of polished acetate) ----------
 const LX = 2.85;
-const rimShape = catEye(new THREE.Shape());
-rimShape.holes.push(catEye(new THREE.Path(), .885, .86, .05));
+const rimShape = lensOutline(new THREE.Shape());
+rimShape.holes.push(lensOutline(new THREE.Path(), .885, .86, .05));
 const rimGeo = new THREE.ExtrudeGeometry(rimShape, { depth:.3, bevelEnabled:true, bevelSize:.06, bevelThickness:.06, bevelSegments:4, curveSegments:40 });
 rimGeo.translate(0, 0, -.15);
-const lensGeo = new THREE.ShapeGeometry(catEye(new THREE.Shape(), .91, .89, .05), 40);
+const lensGeo = new THREE.ShapeGeometry(lensOutline(new THREE.Shape(), .91, .89, .05), 40);
 
 // keyhole bridge: a soft arch between the lenses
 const bridgeGeo = new THREE.TorusGeometry(.46, .15, 16, 32, Math.PI);
@@ -264,8 +265,8 @@ function rivet(x) {
   g.add(mesh(new THREE.CircleGeometry(.065, 32), M.pinhole, 0, 0, -.001));   // both centers dark, so the pair matches
   front.add(g); return g;
 }
-const camFace = rivet(5.47);    // camera: the dark center of the left rivet is the pinhole lens
-rivet(-5.47);                   // matching rivet on the right, purely decorative
+const camFace = rivet(5.36);    // camera: the dark center of the left rivet is the pinhole lens
+rivet(-5.36);                   // matching rivet on the right, purely decorative
 const led = mesh(new THREE.CircleGeometry(.028, 16), M.ledOff, 0, -.098, .002); camFace.add(led);   // sits in the ring
 
 // mic pinholes on the top of the bridge bar
@@ -281,7 +282,7 @@ const waveguide = part([0,0,.9], {},
   mesh(new THREE.PlaneGeometry(1.4, .75), M.hudImg,    -LX+.1, .4, .016));
 
 // sun shade (magnetic clip-on)
-const shadeGeo = new THREE.ShapeGeometry(catEye(new THREE.Shape(), 1.01, 1.01), 40);
+const shadeGeo = new THREE.ShapeGeometry(lensOutline(new THREE.Shape(), 1.01, 1.01), 40);
 const shade = part([0,0,3], {}, side(mesh(shadeGeo, M.shade, LX, 0, .3), 1), side(mesh(shadeGeo, M.shade, LX, 0, .3), -1));
 shade.visible = false;
 
@@ -333,7 +334,7 @@ board.position.set(-TX, 1.02, -4.3);
 
 // image sensor module, behind the left rivet
 const sensor = part([1.4, .6, .8], { internal:true }, mesh(box(.3,.3,.36,.06), M.module, 0,0,0));
-sensor.position.set(5.47, 1.2, -.05);
+sensor.position.set(5.36, 1.2, -.05);
 
 // batteries, both temple ends for balance
 const cellGeo = box(.2,.3,2.1,.08);
