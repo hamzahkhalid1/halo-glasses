@@ -58,7 +58,7 @@
 <body>
 <div id="title">
   <h1>HAL<span>O</span></h1>
-  <p>Smart glasses concept · thin metal frame · tinted lenses · ~12 cm wide · ~38 g target</p>
+  <p>Smart glasses concept · built to real part sizes · ~12 cm wide · ~45–50 g estimate</p>
   <div id="hint">Drag to rotate · scroll to zoom · pick a finish below · X-ray shows what's inside · with HUD on, the display is visible from behind only · Wearer view looks out through the lens</div>
 </div>
 <div id="info" hidden><button class="x" id="infoClose" aria-label="Close">✕</button><h2 id="infoTitle"></h2><div id="infoBody"></div><div class="part" id="infoPart"></div></div>
@@ -227,31 +227,32 @@ const front = part([0,0,0], {},
   side(mesh(rimGeo, M.front,  LX, 0, 0), -1),
   mesh(bridgeGeo, M.front, 0, .62, 0),
   mesh(box(1.4,.09,.09,.04), M.front, 0, 1.45, 0),            // straight brow bar
-  mesh(box(.36,.46,.32,.08), M.front,  5.55, 1.15, -.02),     // end pieces joining rim and temple
-  mesh(box(.36,.46,.32,.08), M.front, -5.55, 1.15, -.02),
-  mesh(box(.3,.5,.45,.1), M.metal,  5.55, 1.08, -.36),        // hinges
-  mesh(box(.3,.5,.45,.1), M.metal, -5.55, 1.08, -.36),
+  // end pieces: 7 x 8 x 6 mm, big enough for a real 6 x 6 mm camera module (left) and the display engine (right)
+  mesh(box(.7,.8,.6,.16), M.front,  5.58, 1.1, -.12),
+  mesh(box(.7,.8,.6,.16), M.front, -5.58, 1.1, -.12),
+  mesh(box(.5,.6,.24,.08), M.metal,  5.62, 1.06, -.5),        // hinges
+  mesh(box(.5,.6,.24,.08), M.metal, -5.62, 1.06, -.5),
 );
 const padGeo = new THREE.SphereGeometry(.25, 20, 14);
 [-1,1].forEach(s => { const p = mesh(padGeo, M.pad, .62*s, -.42, -.4); p.scale.set(.45,1,.75); front.add(p); });
 
 // matching screw-head details on both end pieces. The left one hides the camera lens.
-const FZ = .145;          // front face of the end pieces
-const ringGeo = new THREE.RingGeometry(.055, .11, 32);
+const FZ = .185;          // front face of the end pieces
+const ringGeo = new THREE.RingGeometry(.06, .13, 32);
 function rivet(x) {
-  const g = new THREE.Group(); g.position.set(x, 1.15, FZ);
+  const g = new THREE.Group(); g.position.set(x, 1.14, FZ);
   g.add(mesh(ringGeo, M.metal));
-  g.add(mesh(new THREE.CircleGeometry(.055, 32), M.pinhole, 0, 0, -.001));   // both centers dark, so the pair matches
+  g.add(mesh(new THREE.CircleGeometry(.06, 32), M.pinhole, 0, 0, -.001));   // both centers dark, so the pair matches
   front.add(g); return g;
 }
-const camFace = rivet(5.55);    // camera: the dark center of the left rivet is the pinhole lens
-rivet(-5.55);                   // matching rivet on the right, purely decorative
-const led = mesh(new THREE.CircleGeometry(.028, 16), M.ledOff, 0, -.083, .002); camFace.add(led);   // sits in the ring
+const camFace = rivet(5.58);    // camera: the dark center of the left rivet is the pinhole lens
+rivet(-5.58);                   // matching rivet on the right, purely decorative
+const led = mesh(new THREE.CircleGeometry(.028, 16), M.ledOff, 0, -.095, .002); camFace.add(led);   // sits in the ring
 
-// mic pinholes on top of the brow bar
+// mic pinholes on the underside of both end pieces (the brow bar is too thin for a 3.5 mm mic)
 const micHoles = new THREE.Group();
-[-.3, .3].forEach(x => { const h = mesh(new THREE.CircleGeometry(.025, 12), M.pinhole, x, 0, 0); h.rotation.x = -Math.PI/2; micHoles.add(h); });
-micHoles.position.set(0, 1.497, 0); front.add(micHoles);
+[-5.58, 5.58].forEach(x => { const h = mesh(new THREE.CircleGeometry(.03, 12), M.pinhole, x, 0, 0); h.rotation.x = Math.PI/2; micHoles.add(h); });
+micHoles.position.set(0, .695, -.12); front.add(micHoles);
 
 const lenses = part([0,0,.9], {}, side(mesh(lensGeo, M.lens, LX, 0, 0), 1), side(mesh(lensGeo, M.lens, LX, 0, 0), -1));
 
@@ -314,76 +315,100 @@ const shadeGeo = new THREE.ShapeGeometry(lensOutline(new THREE.Shape(), 1.01, 1.
 const shade = part([0,0,3], {}, side(mesh(shadeGeo, M.shade, LX, 0, .3), 1), side(mesh(shadeGeo, M.shade, LX, 0, .3), -1));
 shade.visible = false;
 
-// ---------- temples: slim tapered arms, identical on both sides ----------
+// ---------- temples: built to real part sizes (1 unit = 1 cm) ----------
+// About 7 mm tall and 5.4 mm thick at the hinge, with a battery pod over the ear
+// tall enough for a 401030 LiPo cell (4 x 10 x 30 mm). Identical on both sides.
 const TX = 5.62;
+const POD = { u0:7.6, u1:10.8 };          // pod position along the arm (cm back from the hinge)
 function templeGeo() {
   const s = new THREE.Shape();             // (u = distance back from hinge, v = height)
-  s.moveTo(0, .34);
-  s.lineTo(9.4, .22);
-  s.quadraticCurveTo(12.0, .17, 13.5, -.95);
-  s.quadraticCurveTo(13.75, -1.2, 13.5, -1.25);
-  s.quadraticCurveTo(11.9, -.15, 9.4, -.17);
-  s.lineTo(0, -.3);
+  s.moveTo(0, .36);
+  s.lineTo(6.8, .34);
+  s.bezierCurveTo(7.25, .34, 7.2, .52, POD.u0 + .2, .52);   // rise into the battery pod
+  s.lineTo(POD.u1 - .3, .5);
+  s.bezierCurveTo(POD.u1 + .1, .5, 11.0, .28, 11.5, .22);  // back down to the slim tip
+  s.quadraticCurveTo(12.7, .12, 13.9, -.95);              // ear bend
+  s.quadraticCurveTo(14.15, -1.2, 13.9, -1.25);
+  s.quadraticCurveTo(12.5, -.2, 11.5, -.22);
+  s.bezierCurveTo(11.0, -.26, POD.u1 + .1, -.64, POD.u1 - .3, -.64);
+  s.lineTo(POD.u0 + .2, -.64);
+  s.bezierCurveTo(7.2, -.64, 7.25, -.36, 6.8, -.34);
+  s.lineTo(0, -.34);
   s.closePath();
-  const g = new THREE.ExtrudeGeometry(s, { depth:.3, bevelEnabled:true, bevelSize:.06, bevelThickness:.06, bevelSegments:4, curveSegments:24 });
+  const g = new THREE.ExtrudeGeometry(s, { depth:.42, bevelEnabled:true, bevelSize:.06, bevelThickness:.06, bevelSegments:4, curveSegments:24 });
   g.rotateY(Math.PI/2);    // shape x -> -z, extrusion -> +x
-  g.translate(-.15, 0, 0);
+  g.translate(-.21, 0, 0);
   return g;
 }
+const TZ = -.62;                           // arms start just behind the hinge
+const armZ = u => TZ - u;                  // world z of a point u cm along the arm
 const tGeo = templeGeo();
-const templeL = mesh(tGeo, M.temple,  TX, 1.05, -.42);
-const templeR = mesh(tGeo, M.temple, -TX, 1.05, -.42);
-// thin gold plate on the outside of each temple, near the hinge
+const templeL = mesh(tGeo, M.temple,  TX, 1.05, TZ);
+const templeR = mesh(tGeo, M.temple, -TX, 1.05, TZ);
+// thin plate on the outside of each temple, near the hinge
 const plateGeo = box(1.5, .1, .03, .015);
-const plateL = mesh(plateGeo, M.metal,  TX + .22, 1.06, -1.5); plateL.rotation.y = Math.PI/2;
-const plateR = mesh(plateGeo, M.metal, -TX - .22, 1.06, -1.5); plateR.rotation.y = Math.PI/2;
+const plateL = mesh(plateGeo, M.metal,  TX + .28, 1.06, armZ(1.0)); plateL.rotation.y = Math.PI/2;
+const plateR = mesh(plateGeo, M.metal, -TX - .28, 1.06, armZ(1.0)); plateR.rotation.y = Math.PI/2;
 part([0,0,0], {}, templeL, templeR, plateL, plateR);
 
 // touch strip: a barely-visible satin band on the right temple's outer face
 const touchMat = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:.5, metalness:0, transparent:true, opacity:.06 });
-const touch = mesh(new THREE.PlaneGeometry(2.6, .24), touchMat, -TX - .22, 1.06, -4.4);
+const touch = mesh(new THREE.PlaneGeometry(2.6, .3), touchMat, -TX - .28, 1.06, armZ(3.6));
 touch.rotation.y = -Math.PI/2; root.add(touch);
 
-// ---------- internals (inside the temples) ----------
-// display projector, right temple front
+// magnetic charging contacts on the inner face of the left pod
+const charge = new THREE.Group();
+[-.25, .25].forEach(dz => { const c = mesh(new THREE.CircleGeometry(.07, 20), M.metal, 0, 0, dz); c.rotation.y = -Math.PI/2; charge.add(c); });
+charge.position.set(TX - .275, .78, armZ(9.2)); root.add(charge);
+
+// ---------- internals ----------
+// display engine: micro-OLED + optics in the right end piece and arm front, projecting into the lens edge
 const projector = part([-1.6, .8, 0], { internal:true },
-  mesh(box(.24,.4,1.3,.06), M.module, 0,0,0),
-  mesh(new THREE.CircleGeometry(.12, 20), M.accent, .13, 0, .5));
-projector.position.set(-TX, 1.05, -1.3);
+  mesh(box(.5,.6,1.6,.08), M.module, 0,0,0),
+  mesh(new THREE.CircleGeometry(.16, 20), M.accent, .26, 0, .55));
+projector.position.set(-TX + .02, 1.08, -.55);
 projector.children[1].rotation.y = Math.PI/2;
 
-// compute board, right temple
+// main board, right arm: Bluetooth/Wi-Fi chip, camera interface, display driver
 const board = part([-2.2, 0, 0], { internal:true },
-  mesh(new THREE.BoxGeometry(.06,.42,3.0), M.pcb, 0,0,0),
-  mesh(new THREE.BoxGeometry(.1,.24,.6), M.chip,  .06, .02, .4),
-  mesh(new THREE.BoxGeometry(.1,.17,.35), M.chip, .06, .02, -.7),
-  mesh(new THREE.BoxGeometry(.03,.1,2.4), M.copper, .05, -.16, -.1));
-board.position.set(-TX, 1.02, -4.3);
+  mesh(new THREE.BoxGeometry(.08,.55,3.0), M.pcb, 0,0,0),
+  mesh(new THREE.BoxGeometry(.1,.4,.7), M.chip,  .08, 0, .6),     // ESP32-S3 / nRF5340-class SoC
+  mesh(new THREE.BoxGeometry(.1,.3,.4), M.chip,  .08, 0, -.5),    // flash + display driver
+  mesh(new THREE.BoxGeometry(.03,.08,2.6), M.copper, .06, -.22, 0));
+board.position.set(-TX, 1.03, armZ(3.6));
 
-// image sensor module, inside the left end piece
-const sensor = part([1.4, .6, .8], { internal:true }, mesh(box(.3,.3,.36,.06), M.module, 0,0,0));
-sensor.position.set(5.55, 1.15, -.16);
+// power board, left arm: charger, fuel gauge, audio amp
+const powerBoard = part([2.2, 0, 0], { internal:true },
+  mesh(new THREE.BoxGeometry(.08,.55,2.4), M.pcb, 0,0,0),
+  mesh(new THREE.BoxGeometry(.1,.3,.4), M.chip, -.08, 0, .5),
+  mesh(new THREE.BoxGeometry(.1,.3,.4), M.chip, -.08, 0, -.4));
+powerBoard.position.set(TX, 1.03, armZ(3.4));
 
-// batteries, both temple ends for balance
-const cellGeo = box(.2,.3,2.1,.08);
-const batL = part([ 1.8,0,0], { internal:true }, mesh(cellGeo, M.cell, 0,0,0)); batL.position.set( TX, 1.07, -10.0);
-const batR = part([-1.8,0,0], { internal:true }, mesh(cellGeo, M.cell, 0,0,0)); batR.position.set(-TX, 1.07, -10.0);
+// camera module, inside the left end piece behind the screw-head lens (6 x 6 x 4.5 mm)
+const sensor = part([1.4, .6, .8], { internal:true }, mesh(box(.6,.6,.45,.06), M.module, 0,0,0));
+sensor.position.set(5.58, 1.12, -.12);
 
-// bone-conduction transducers, inner face near the ear
+// batteries: one 401030 LiPo cell (4 x 10 x 30 mm, ~100 mAh) in each pod, for balance
+const cellGeo = box(.4,1.0,3.0,.06);
+const podZ = armZ((POD.u0 + POD.u1) / 2);
+const batL = part([ 1.8,0,0], { internal:true }, mesh(cellGeo, M.cell, 0,0,0)); batL.position.set( TX, .99, podZ);
+const batR = part([-1.8,0,0], { internal:true }, mesh(cellGeo, M.cell, 0,0,0)); batR.position.set(-TX, .99, podZ);
+
+// bone-conduction transducers, inner face just in front of the ear
 const bcGeo = new THREE.CylinderGeometry(.2,.2,.14,28);
 const bcL = mesh(bcGeo, M.module, 0,0,0); bcL.rotation.z = Math.PI/2;
 const bcR = mesh(bcGeo, M.module, 0,0,0); bcR.rotation.z = Math.PI/2;
-const boneL = part([ -1.1,-1.2,0], { internal:true }, bcL); boneL.position.set( TX - .14, 1.0, -7.3);
-const boneR = part([  1.1,-1.2,0], { internal:true }, bcR); boneR.position.set(-TX + .14, 1.0, -7.3);
+const boneL = part([ -1.1,-1.2,0], { internal:true }, bcL); boneL.position.set( TX - .2, 1.03, armZ(6.2));
+const boneR = part([  1.1,-1.2,0], { internal:true }, bcR); boneR.position.set(-TX + .2, 1.03, armZ(6.2));
 // small contact pads so the transducers press against the head (sound goes into bone, not air)
 [ [1, boneL], [-1, boneR] ].forEach(([s, g]) => {
   const pad = mesh(new THREE.CylinderGeometry(.22,.22,.04,28), M.tip, -.1*s, 0, 0); pad.rotation.z = Math.PI/2; g.add(pad);
 });
 
-// flex cable through the hinge
-const flex = part([-1.2, 1.2, 0], { internal:true }, mesh(new THREE.BoxGeometry(.03,.2,1.8), M.copper, 0,0,0));
-flex.position.set(-TX + .04, 1.05, -2.3);
-
+// flex circuits through both hinges
+const flex = part([-1.2, 1.2, 0], { internal:true },
+  mesh(new THREE.BoxGeometry(.03,.2,1.6), M.copper, -TX + .04, 1.05, -1.4),
+  mesh(new THREE.BoxGeometry(.03,.2,1.6), M.copper,  TX - .04, 1.05, -1.4));
 parts.forEach(p => p.base = p.group.position.clone());
 
 // ---------- finish picker ----------
@@ -398,26 +423,30 @@ applyStyle(saved);
 
 // ---------- labels ----------
 const INFO = [
-  { name:'Camera', obj:camFace, always:true, part:'Wide-angle module with a 2 mm pinhole lens',
-    text:'Hidden in the center of the screw-head detail on the left end piece. The right end piece has an identical one, so the pair reads as a design detail, not a camera. The sensor sits behind it.' },
+  { name:'Camera', obj:camFace, always:true, part:'~6 × 6 mm camera module (OV2640/OV5640 class), ~2 mm lens opening',
+    text:'Hidden in the center of the screw-head detail on the left end piece. The right end piece has an identical one, so the pair reads as a design detail, not a camera. The module sits inside the end piece, which is 7 × 8 × 6 mm to make room for it.' },
   { name:'Recording LED', obj:led, always:true, part:'0402 LED, wired to the storage/stream path',
-    text:'These glasses have no recording feature: the camera only feeds live object detection, and each frame is processed in memory and discarded. So this LED stays dark. It is wired to the storage path as a safeguard, and would light only if a capture feature were ever added.' },
-  { name:'Waveguide display', obj:waveguide, always:true, part:'DIY: thin acrylic combiner · Pro: waveguide module',
+    text:'These glasses have no recording feature: camera frames are streamed to your phone for live object detection, processed in memory and discarded. So this LED stays dark. It is wired to the storage path as a safeguard, and would light only if a capture feature were ever added.' },
+  { name:'Waveguide display', obj:waveguide, always:true, part:'AR display module: prism or waveguide combiner',
     text:'The HUD image appears in a thin layer inside the right lens, visible only to you. An outward-facing polarizing film and an anti-leak coating block light from escaping forward, so people in front of you see a normal lens. Turn on "HUD on" and rotate the glasses: the image shows from behind, not from the front.' },
-  { name:'Projector', obj:projector, part:'High-brightness micro-OLED + relay optics',
-    text:'Hidden in the right temple. It projects into the edge of the lens.' },
-  { name:'Compute board', obj:board, part:'Pi Zero 2 W-class SoC on a slim custom board',
-    text:'Object detection, wake word, speech-to-text and the link to Claude over your phone hotspot.' },
-  { name:'Image sensor', obj:sensor, part:'Pi Camera Module 3 sensor, remote-mounted',
-    text:'Sits inside the left end piece, right behind the screw-head detail.' },
+  { name:'Display engine', obj:projector, part:'Micro-OLED + optics from an AR display module',
+    text:'Sits in the right end piece and the front of the right arm, and projects into the edge of the lens. This is the hardest part to source: hobby-sized AR modules are sold on AliExpress/Alibaba; true waveguides usually need a business inquiry.' },
+  { name:'Main board', obj:board, part:'Custom 5.5 × 30 mm board, ESP32-S3 or nRF5340-class chip',
+    text:'It does not run the AI itself. It streams camera frames and mic audio to your phone over Bluetooth/Wi-Fi. The phone runs object detection and Claude, then sends back what to draw on the display. That is how the arms stay thin.' },
+  { name:'Power board', obj:powerBoard, part:'Charger, battery gauge and audio amplifier',
+    text:'In the left arm. It charges both cells through the magnetic contacts and drives the bone-conduction speakers.' },
+  { name:'Charging contacts', obj:charge, always:true, part:'2-pin magnetic pogo connector',
+    text:'On the inside of the left arm, where nobody sees them. A small magnetic cable snaps on to charge; there is no visible USB port.' },
+  { name:'Image sensor', obj:sensor, part:'Camera module on a flex cable to the power board',
+    text:'Sits inside the left end piece, right behind the screw-head detail. Its flex cable runs through the hinge.' },
   { name:'Touch strip', obj:touch, always:true, part:'Capacitive touch sensor (e.g. TTP223)',
     text:'Replaces a physical button. Tap the right temple to talk, swipe to dismiss. There is nothing to see: the sensor is under the satin coating of the arm.' },
-  { name:'Mic pinholes', obj:micHoles, always:true, part:'2× MEMS mics',
-    text:'Two pinholes on top of the brow bar. Two mics help cancel wind and street noise.' },
-  { name:'Battery (L)', obj:batL, part:'Slim LiPo pouch cell, ~500 mAh',
-    text:'Inside the left temple tip. One cell per side keeps the weight balanced behind the ears.' },
-  { name:'Battery (R)', obj:batR, part:'Slim LiPo pouch cell, ~500 mAh',
-    text:'Inside the right temple tip.' },
+  { name:'Mic pinholes', obj:micHoles.children[1], always:true, part:'2× MEMS mics, ~3.5 × 2.7 mm each',
+    text:'One pinhole under each end piece, where the mics fit. Two mics help cancel wind and street noise.' },
+  { name:'Battery (L)', obj:batL, part:'401030 LiPo cell, 4 × 10 × 30 mm, ~100 mAh',
+    text:'In the pod over the left ear. The pod is the one place the arm gets taller, because a useful battery needs the space. Two cells give an estimated 2–4 hours of mixed use, since the phone does the heavy computing.' },
+  { name:'Battery (R)', obj:batR, part:'401030 LiPo cell, 4 × 10 × 30 mm, ~100 mAh',
+    text:'In the pod over the right ear, balancing the left one.' },
   { name:'Private speakers', obj:boneL, part:'Low-leak bone-conduction transducers + volume limiter',
     text:'Pressed against your head, in front of each ear. Sound travels through bone to you, not through the air, so people nearby hear almost nothing. Volume is capped and adjusts to street noise, since leakage only becomes audible at high volume. In quiet places HALO can reply as text only.' },
   { name:'Gradient lenses', obj:lenses, always:true, part:'Photochromic, gradient tint, anti-glare coating',
