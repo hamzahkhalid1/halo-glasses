@@ -115,6 +115,30 @@ The 3D model (`glasses-model.html`) is designed for outdoor use. Here's what cha
 | **Heat in the sun** | The compute pod sits on the outside of the temple, away from your skin. Lower the detection fps when it gets hot (check `vcgencmd measure_temp`). |
 | **Privacy in public** | A hardware **privacy LED** lights whenever the camera is on. Don't record people, and don't add face recognition. |
 
+### Keeping the display and speaker private
+
+**So people can't see your display**
+
+| Fix | How |
+|---|---|
+| Stop light escaping forward | Put a **linear polarizing film** on the outside of the combiner, rotated 90° to the display's polarization. Your eye still sees the reflected image, but light passing straight through toward the front is blocked. Most micro-OLEDs aren't polarized, so add a polarizer over the display too. |
+| Tinted outer lens | The photochromic / smoked front lens cuts what little light still leaks out. |
+| Brightness | Keep brightness only as high as you need. Auto-brightness from a light sensor (e.g. BH1750) lowers it in the shade, which is where a glow is most visible. |
+| Small, high HUD | Draw the HUD in the top part of the combiner only, so any leak is a small spot, not a lens-sized glow. |
+| Hood | A thin black shroud around the projector and the edge of the combiner stops side glare. |
+
+**So people can't hear HALO's replies**
+
+| Fix | How |
+|---|---|
+| Bone conduction | It sends sound through your skull, not the air. Use small, **low-leak** transducers with a soft pad pressed against the head in front of the ear. Most leakage comes from the transducer buzzing in open air. |
+| Volume limit | Cap the amp gain (resistor on the PAM8302, or a software limit). Leakage only becomes noticeable at high volume. |
+| Auto-volume | Measure background noise with the mics and raise the volume only on loud streets, where nobody can hear the leak anyway. |
+| Silent mode | In quiet places, replies are **text only** on the HUD, with a short vibration from a tiny coin vibration motor (~$1) to tell you a reply arrived. |
+| Earbud option | For full privacy, pair Bluetooth earbuds and send audio there instead. |
+
+**Testing it now on your phone:** turn on **Privacy mode** in the HUD's ⚙ settings. It gives silent replies (vibration instead of speech), a dimmed screen, and replies that clear after 8 seconds. A privacy screen protector also stops people beside you from reading your phone.
+
 ### Testing outdoors before the hardware exists
 Run the demo on your **phone** (Path A). The phone's back camera stands in for the glasses' camera:
 1. Host `hud.html` over **HTTPS**, because phones only allow camera access on secure pages. GitHub Pages or Netlify (both free) work, or publish it as a Claude artifact.

@@ -75,6 +75,14 @@
   body.outdoor #status .big { font-weight:600; }
   body.outdoor video { filter:brightness(.6) contrast(1.2); }
   body.outdoor .scan { display:none; }
+
+  /* ---- privacy mode: harder for people nearby to read ---- */
+  body.privacy video { filter:brightness(.3) saturate(.4); }
+  body.privacy .panel { opacity:.7; }
+  body.privacy .scan { display:none; }
+  body.privacy #log { font-size:12px; }
+  #privBadge { display:none; margin-top:4px; opacity:.7; }
+  body.privacy #privBadge { display:block; }
 </style>
 </head>
 <body>
@@ -89,6 +97,7 @@
     <div id="date">—</div>
     <div id="fps" style="margin-top:6px;opacity:.7">VISION: offline</div>
     <div id="net">NO SIGNAL · vision still works</div>
+    <div id="privBadge">PRIVATE · silent</div>
   </div>
 
   <div class="panel" id="objects">
@@ -114,6 +123,8 @@
     <input id="model" value="claude-haiku-5-5">
     <label><input type="checkbox" id="speak" checked style="width:auto"> Speak replies aloud</label>
     <label><input type="checkbox" id="outdoor" style="width:auto"> Outdoor mode (high contrast for sunlight)</label>
+    <label><input type="checkbox" id="privacy" style="width:auto"> Privacy mode: silent replies (vibrate instead of speaking), dim screen, replies vanish after 8 s</label>
+    <p style="font-size:11px;opacity:.6">Want spoken replies in private? Wear earbuds and leave Privacy mode off.</p>
     <p style="font-size:11px;opacity:.6">Key is stored only in this browser (localStorage) and sent only to api.anthropic.com.</p>
   </div>
   <button id="gear">⚙</button>
@@ -142,6 +153,13 @@ const store = { get:k => { try { return localStorage.getItem(k); } catch { retur
 $('outdoor').checked = store.get('halo_outdoor') === '1';
 document.body.classList.toggle('outdoor', $('outdoor').checked);
 $('outdoor').onchange = e => { document.body.classList.toggle('outdoor', e.target.checked); store.set('halo_outdoor', e.target.checked ? '1' : '0'); };
+
+$('privacy').checked = store.get('halo_privacy') === '1';
+document.body.classList.toggle('privacy', $('privacy').checked);
+$('privacy').onchange = e => {
+  document.body.classList.toggle('privacy', e.target.checked); store.set('halo_privacy', e.target.checked ? '1' : '0');
+  if (e.target.checked && 'speechSynthesis' in window) speechSynthesis.cancel();
+};
 
 // signal indicator
 const updateNet = () => document.body.classList.toggle('offline', !navigator.onLine);
@@ -253,6 +271,12 @@ function log(who, text) {
 
 function say(text) {
   log('ai', text);
+  if ($('privacy').checked) {
+    // silent: a short buzz instead of audio, and the conversation clears itself
+    try { navigator.vibrate?.([40, 60, 40]); } catch {}
+    clearTimeout(say.t); say.t = setTimeout(() => { $('log').innerHTML = ''; }, 8000);
+    return;
+  }
   if ($('speak').checked && 'speechSynthesis' in window) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u);

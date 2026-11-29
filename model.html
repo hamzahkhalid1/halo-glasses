@@ -50,7 +50,7 @@
 <div id="title">
   <h1>HAL<span>O</span></h1>
   <p>Smart glasses concept · ~12 cm wide · ~38 g target</p>
-  <div id="hint">Drag to rotate · scroll to zoom · X-ray shows what's inside and labels each part</div>
+  <div id="hint">Drag to rotate · scroll to zoom · X-ray shows what's inside and labels each part · with HUD on, the display is visible from behind only</div>
 </div>
 <div id="info" hidden><button class="x" id="infoClose" aria-label="Close">✕</button><h2 id="infoTitle"></h2><div id="infoBody"></div><div class="part" id="infoPart"></div></div>
 <div id="bar">
@@ -114,7 +114,8 @@ const M = {
   shade:  new THREE.MeshPhysicalMaterial({ color:0x0b1115, transparent:true, opacity:.82, roughness:.06, metalness:.5,
             clearcoat:1, iridescence:1, iridescenceIOR:1.6, side:THREE.DoubleSide }),
   waveguide: new THREE.MeshBasicMaterial({ color:0x9fefff, transparent:true, opacity:.035, side:THREE.DoubleSide, depthWrite:false }),
-  hudImg: new THREE.MeshBasicMaterial({ color:0x5fe6ff, transparent:true, opacity:0, side:THREE.DoubleSide, depthWrite:false }),
+  // BackSide = drawn only toward the wearer (-z). From the front the lens stays blank: no light leaks out.
+  hudImg: new THREE.MeshBasicMaterial({ color:0x5fe6ff, transparent:true, opacity:0, side:THREE.BackSide, depthWrite:false }),
   pinhole: new THREE.MeshStandardMaterial({ color:0x20262b, roughness:.08, metalness:.9 }),
   ledOff: new THREE.MeshStandardMaterial({ color:0x323a41, roughness:.4, metalness:.6 }),
   ledOn:  new THREE.MeshStandardMaterial({ color:0xffffff, emissive:0x5fe6ff, emissiveIntensity:3 }),
@@ -247,6 +248,10 @@ const bcL = mesh(bcGeo, M.module, 0,0,0); bcL.rotation.z = Math.PI/2;
 const bcR = mesh(bcGeo, M.module, 0,0,0); bcR.rotation.z = Math.PI/2;
 const boneL = part([ -1.1,-1.2,0], { internal:true }, bcL); boneL.position.set( 5.78, 1.0, -7.3);
 const boneR = part([  1.1,-1.2,0], { internal:true }, bcR); boneR.position.set(-5.78, 1.0, -7.3);
+// small contact pads so the transducers press against the head (sound goes into bone, not air)
+[ [5.68, boneL], [-5.68, boneR] ].forEach(([x, g]) => {
+  const pad = mesh(new THREE.CylinderGeometry(.22,.22,.04,28), M.tip, x > 0 ? -.1 : .1, 0, 0); pad.rotation.z = Math.PI/2; g.add(pad);
+});
 
 // flex cable through the hinge
 const flex = part([-1.2, 1.2, 0], { internal:true }, mesh(new THREE.BoxGeometry(.03,.2,1.8), M.copper, 0,0,0));
@@ -261,7 +266,7 @@ const INFO = [
   { name:'Recording LED', obj:led, always:true, part:'0402 LED, wired to the storage/stream path',
     text:'These glasses have no recording feature: the camera only feeds live object detection, and each frame is processed in memory and discarded. So this LED stays dark. It is wired to the storage path as a safeguard, and would light only if a capture feature were ever added.' },
   { name:'Waveguide display', obj:waveguide, always:true, part:'DIY: thin acrylic combiner · Pro: waveguide module',
-    text:'The HUD image appears in a thin layer inside the right lens. There is no visible prism, so from outside it looks like a normal lens. Try "HUD on" to see it light up.' },
+    text:'The HUD image appears in a thin layer inside the right lens, visible only to you. An outward-facing polarizing film and an anti-leak coating block light from escaping forward, so people in front of you see a normal lens. Turn on "HUD on" and rotate the glasses: the image shows from behind, not from the front.' },
   { name:'Projector', obj:projector, part:'High-brightness micro-OLED + relay optics',
     text:'Hidden in the right temple. It projects into the edge of the lens.' },
   { name:'Compute board', obj:board, part:'Pi Zero 2 W-class SoC on a slim custom board',
@@ -276,8 +281,8 @@ const INFO = [
     text:'Inside the left temple tip. One cell per side keeps the weight balanced behind the ears.' },
   { name:'Battery (R)', obj:batR, part:'Slim LiPo pouch cell, ~500 mAh',
     text:'Inside the right temple tip.' },
-  { name:'Bone-conduction', obj:boneL, part:'Slim bone-conduction transducers',
-    text:'Flush with the inside of each temple. Replies play through bone, so your ears stay open to traffic and nobody else hears much.' },
+  { name:'Private speakers', obj:boneL, part:'Low-leak bone-conduction transducers + volume limiter',
+    text:'Pressed against your head, in front of each ear. Sound travels through bone to you, not through the air, so people nearby hear almost nothing. Volume is capped and adjusts to street noise, since leakage only becomes audible at high volume. In quiet places HALO can reply as text only.' },
   { name:'Photochromic lenses', obj:lenses, always:true, part:'Clear → tinted in UV, iridescent anti-glare coating',
     text:'Darken in sunlight so the HUD is easier to read outside.' },
   { name:'Sun shade', obj:shade, always:true, part:'Magnetic clip-on smoked visor',
