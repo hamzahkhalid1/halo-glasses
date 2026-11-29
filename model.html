@@ -57,7 +57,7 @@
 <body>
 <div id="title">
   <h1>HAL<span>O</span></h1>
-  <p>Smart glasses concept · squared acetate · ~12 cm wide · ~38 g target</p>
+  <p>Smart glasses concept · rounded-square acetate · ~12 cm wide · ~38 g target</p>
   <div id="hint">Drag to rotate · scroll to zoom · pick a finish below · X-ray shows what's inside · with HUD on, the display is visible from behind only</div>
 </div>
 <div id="info" hidden><button class="x" id="infoClose" aria-label="Close">✕</button><h2 id="infoTitle"></h2><div id="infoBody"></div><div class="part" id="infoPart"></div></div>
@@ -209,15 +209,15 @@ function applyStyle(i) {
 const box = (w,h,d,r=.12) => new RoundedBoxGeometry(w,h,d,3,Math.min(r, w/2-.005, h/2-.005, d/2-.005));
 const mesh = (g,m,x=0,y=0,z=0) => { const o = new THREE.Mesh(g,m); o.position.set(x,y,z); return o; };
 
-// squared lens outline: outer side is +x, flat level top, tight corners, softer bottom
+// rounded-square lens outline: outer side is +x, gently arched top, low corners, softer bottom
 function lensOutline(p, sx = 1, sy = 1, oy = 0) {
   const P = (x, y) => [x*sx, y*sy + oy];
   p.moveTo(...P(-.2, -1.5));
   p.bezierCurveTo(...P(1.6,-1.56), ...P(2.48,-1.3), ...P(2.6,-.45));      // bottom, rounding up to the outer side
-  p.bezierCurveTo(...P(2.68, .3), ...P(2.7,1.3), ...P(2.66,1.52));         // straight outer side
-  p.bezierCurveTo(...P(2.62,1.78), ...P(2.45,1.8), ...P(2.1,1.8));          // tight, low outer corner
-  p.lineTo(...P(-2.05,1.8));                                               // flat, level brow line
-  p.bezierCurveTo(...P(-2.42,1.8), ...P(-2.5,1.62), ...P(-2.5,1.3));       // tight inner corner
+  p.bezierCurveTo(...P(2.68, .3), ...P(2.7,1.0), ...P(2.62,1.22));         // straight outer side
+  p.bezierCurveTo(...P(2.52,1.48), ...P(2.3,1.6), ...P(1.85,1.68));          // soft outer corner, kept low
+  p.bezierCurveTo(...P(1.0,2.08), ...P(-.8,2.1), ...P(-1.8,1.72));      // gently arched top, peaking mid-lens
+  p.bezierCurveTo(...P(-2.3,1.6), ...P(-2.5,1.4), ...P(-2.5,1.1));     // soft inner corner
   p.bezierCurveTo(...P(-2.5,-.7), ...P(-2.1,-1.46), ...P(-.2,-1.5));
   return p;
 }
