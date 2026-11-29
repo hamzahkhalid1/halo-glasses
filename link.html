@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HALO Link</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<style>
+  :root { --bg:#100e0c; --card:#1b1815; --line:#2e2925; --fg:#efe8df; --mute:#a39a8f; --gold:#e2c48c; --hud:#7ff0ff; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+         padding:max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); max-width:560px; margin-inline:auto; }
+  h1 { font-weight:300; letter-spacing:.3em; font-size:20px; margin:0; }
+  h1 span { color:var(--gold); }
+  .sub { color:var(--mute); font-size:12.5px; margin:2px 0 14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  button { background:var(--gold); color:#1d160b; border:0; border-radius:999px; padding:10px 16px; font-weight:600; font-size:14px; font-family:inherit; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--fg); border:1px solid var(--line); }
+  button:disabled { opacity:.4; cursor:default; }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+  #status { font-size:13px; color:var(--mute); }
+  #status b { color:var(--fg); }
+  .view { position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:10px; overflow:hidden; }
+  .view img, .view video, .view canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .view .empty { position:absolute; inset:0; display:grid; place-items:center; color:var(--mute); font-size:13px; text-align:center; padding:20px; }
+  .lab { font-size:11px; text-transform:uppercase; letter-spacing:.12em; color:var(--mute); margin:0 0 6px; }
+  #oled { display:block; width:100%; max-width:256px; image-rendering:pixelated; background:#000; border-radius:6px; border:1px solid var(--line); }
+  #dets { font-size:13px; color:var(--mute); margin-top:6px; min-height:20px; }
+  input[type=text], input[type=password] { flex:1; min-width:0; background:#0c0b0a; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; }
+  #log { font-size:13px; max-height:200px; overflow:auto; display:flex; flex-direction:column; gap:4px; }
+  #log .you { color:var(--mute); } #log .halo { color:var(--fg); } #log .sys { color:var(--gold); font-size:12px; }
+  details summary { cursor:pointer; color:var(--mute); font-size:13px; }
+  .note { font-size:12px; color:var(--mute); margin-top:6px; }
+  #fps { font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<h1>HAL<span>O</span> Link</h1>
+<div class="sub">Connects your iPhone to the Stage 1 board. Open this page in the <b>Bluefy</b> browser.</div>
+
+<div class="card">
+  <div class="row">
+    <button id="connect">Connect glasses</button>
+    <button id="demo" class="ghost">Test with phone camera</button>
+  </div>
+  <div id="status" class="note">Not connected.</div>
+</div>
+
+<div class="card">
+  <p class="lab">What the camera sees <span id="fps"></span></p>
+  <div class="view">
+    <img id="frame" alt="Latest camera frame" hidden>
+    <video id="video" playsinline muted hidden></video>
+    <canvas id="boxes"></canvas>
+    <div class="empty" id="empty">Connect the glasses, or test with your phone camera.</div>
+  </div>
+  <div id="dets"></div>
+</div>
+
+<div class="card">
+  <p class="lab">Glasses display (live copy)</p>
+  <canvas id="oled" width="128" height="64" aria-label="Copy of the glasses display"></canvas>
+  <div class="note">Tap the touch pad: "What am I looking at?" · Hold: repeat the last answer</div>
+</div>
+
+<div class="card">
+  <p class="lab">Ask HALO</p>
+  <div class="row">
+    <input id="q" type="text" placeholder="Type a question..." autocomplete="off">
+    <button id="ask">Ask</button>
+  </div>
+  <div id="log" style="margin-top:8px"></div>
+</div>
+
+<details class="card">
+  <summary>Settings</summary>
+  <div class="row" style="margin-top:10px">
+    <input id="key" type="password" placeholder="Claude API key (stays on this phone)" autocomplete="off">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <input id="model" type="text" placeholder="Model">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <label><input id="speak" type="checkbox"> Speak answers on the phone</label>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <label><input id="small" type="checkbox"> Small display (0.49", 64×32)</label>
+  </div>
+  <div class="note">Frames are processed in memory and discarded. Nothing is recorded or uploaded; only your question and a list of detected objects go to Claude.</div>
+</details>
+
+<script>
+// ---------- must match the firmware ----------
+const SVC   = '7a1f0001-3c2b-4d8e-9a10-48414c4f0000';
+const FRAME = '7a1f0002-3c2b-4d8e-9a10-48414c4f0000';
+const CTRL  = '7a1f0003-3c2b-4d8e-9a10-48414c4f0000';
+const TEXT  = '7a1f0004-3c2b-4d8e-9a10-48414c4f0000';
+const EVENT = '7a1f0005-3c2b-4d8e-9a10-48414c4f0000';
+
+const $ = id => document.getElementById(id);
+const store = { get:k => { try { return localStorage.getItem(k); } catch { return null; } },
+                set:(k,v) => { try { localStorage.setItem(k, v); } catch {} } };
+$('key').value = store.get('halo_key') || '';
+$('model').value = store.get('halo_model') || 'claude-haiku-5-5';
+$('speak').checked = store.get('halo_link_speak') === '1';
+$('small').checked = store.get('halo_link_small') === '1';
+$('key').onchange = e => store.set('halo_key', e.target.value.trim());
+$('model').onchange = e => store.set('halo_model', e.target.value.trim());
+$('speak').onchange = e => store.set('halo_link_speak', e.target.checked ? '1' : '0');
+$('small').onchange = e => { store.set('halo_link_small', e.target.checked ? '1' : '0'); show(shown); };
+
+function setStatus(html) { $('status').innerHTML = html; }
+function log(cls, text) {
+  const d = document.createElement('div'); d.className = cls; d.textContent = (cls === 'you' ? 'You: ' : '') + text;
+  $('log').prepend(d);
+}
+
+// ---------- detection ----------
+let model = null, lastDets = [];
+async function loadModel() {
+  if (model) return model;
+  setStatus('Loading object detection...');
+  model = await cocoSsd.load({ base:'lite_mobilenet_v2' });
+  return model;
+}
+function drawBoxes(src, dets) {
+  const c = $('boxes'), w = c.clientWidth, h = c.clientHeight;
+  c.width = w * devicePixelRatio; c.height = h * devicePixelRatio;
+  const g = c.getContext('2d'); g.scale(devicePixelRatio, devicePixelRatio); g.clearRect(0, 0, w, h);
+  const sw = src.naturalWidth || src.videoWidth, sh = src.naturalHeight || src.videoHeight;
+  if (!sw) return;
+  const s = Math.max(w / sw, h / sh), ox = (w - sw * s) / 2, oy = (h - sh * s) / 2;   // object-fit: cover
+  g.strokeStyle = g.fillStyle = '#7ff0ff'; g.lineWidth = 2; g.font = '600 12px system-ui';
+  dets.forEach(d => {
+    const [x, y, bw, bh] = d.bbox.map((v, i) => v * s + (i === 0 ? ox : i === 1 ? oy : 0));
+    const k = Math.min(14, bw / 3, bh / 3);
+    [[x,y,1,1],[x+bw,y,-1,1],[x,y+bh,1,-1],[x+bw,y+bh,-1,-1]].forEach(([px,py,sx,sy]) => {
+      g.beginPath(); g.moveTo(px, py + k*sy); g.lineTo(px, py); g.lineTo(px + k*sx, py); g.stroke(); });
+    g.fillText(`${d.class} ${Math.round(d.score * 100)}%`, x + 2, Math.max(12, y - 4));
+  });
+}
+const summary = () => lastDets.length ? lastDets.map(d => `${d.class} (${Math.round(d.score*100)}%)`).join(', ') : 'nothing recognized';
+
+// ---------- glasses display ----------
+let shown = '', answerUntil = 0, lastAnswer = '';
+const ascii = s => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\x7e\n]/g, '');
+function show(text) {
+  shown = text;
+  // local copy, same wrapping rules as the firmware
+  const small = $('small').checked, c = $('oled'), g = c.getContext('2d');
+  const W = small ? 64 : 128, H = small ? 32 : 64, cols = small ? 12 : 21, rows = small ? 4 : 6, lh = small ? 8 : 10;
+  c.width = W; c.height = H; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#9fe9ff'; g.font = `${small ? 7 : 9}px monospace`; g.textBaseline = 'alphabetic';
+  const lines = [];
+  text.split('\n').forEach(par => {
+    let line = '';
+    par.split(' ').forEach(w => {
+      while (w.length > cols) { if (line) { lines.push(line); line = ''; } lines.push(w.slice(0, cols)); w = w.slice(cols); }
+      if (!w) return;
+      if ((line ? line.length + 1 : 0) + w.length > cols) { lines.push(line); line = w; } else line = line ? line + ' ' + w : w;
+    });
+    lines.push(line);
+  });
+  lines.slice(0, rows).forEach((l, i) => g.fillText(l, 0, (i + 1) * lh - 1));
+  sendText(text);
+}
+let textBusy = false, textPending = null;
+async function sendText(text) {
+  if (!chText) return;
+  textPending = ascii(text).slice(0, 180);
+  if (textBusy) return;
+  textBusy = true;
+  while (textPending !== null) {
+    const t = textPending; textPending = null;
+    try { await chText.writeValueWithResponse(new TextEncoder().encode(t)); } catch (e) { console.warn(e); }
+  }
+  textBusy = false;
+}
+function showDetections() {
+  if (Date.now() < answerUntil) return;
+  const top = lastDets.slice(0, 3).map(d => `${d.class} ${Math.round(d.score*100)}%`);
+  const t = top.length ? top.join('\n') : 'HALO\nlooking...';
+  if (t !== shown) show(t);
+}
+function showAnswer(text) {
+  lastAnswer = text; answerUntil = Date.now() + 9000; show(text);
+  if ($('speak').checked && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); }
+}
+
+// ---------- Claude ----------
+const history = [];
+async function ask(q) {
+  q = q.trim(); if (!q) return;
+  log('you', q);
+  const key = $('key').value.trim();
+  if (!key) { const t = `I see ${summary()}. Add a Claude API key in Settings for full answers.`; log('halo', t); showAnswer(t); return; }
+  showAnswer('Thinking...');
+  history.push({ role:'user', content:q });
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{ 'content-type':'application/json', 'x-api-key':key, 'anthropic-version':'2023-06-01',
+                'anthropic-dangerous-direct-browser-access':'true' },
+      body: JSON.stringify({
+        model: $('model').value.trim() || 'claude-haiku-5-5', max_tokens: 120,
+        system: `You are HALO, an assistant on a pair of smart glasses with a tiny monochrome display. Answer in one short sentence, under 110 characters, plain text, no markdown or emoji. Current time: ${new Date().toString()}. The camera currently detects: ${summary()}.`,
+        messages: history.slice(-8)
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || res.status);
+    const text = data.content.filter(b => b.type === 'text').map(b => b.text).join(' ').trim();
+    history.push({ role:'assistant', content:text });
+    log('halo', text); showAnswer(text);
+  } catch (e) {
+    history.pop();
+    log('sys', 'AI error: ' + e.message);
+    showAnswer(`I see ${summary()}.`);
+  }
+}
+$('ask').onclick = () => { ask($('q').value); $('q').value = ''; };
+$('q').onkeydown = e => { if (e.key === 'Enter') $('ask').click(); };
+
+// ---------- frame rate ----------
+let frames = [];
+function tickFps() { const now = performance.now(); frames.push(now); frames = frames.filter(t => now - t < 3000); $('fps').textContent = `· ${(frames.length / 3).toFixed(1)} fps`; }
+
+// ---------- glasses over Bluetooth ----------
+let device = null, chCtrl = null, chText = null, expect = 0, got = 0, buf = null, frameTimer = null;
+function requestFrame() {
+  if (!chCtrl) return;
+  clearTimeout(frameTimer);
+  frameTimer = setTimeout(requestFrame, 3000);            // retry if a frame gets lost
+  chCtrl.writeValueWithResponse(new Uint8Array([70])).catch(() => {});   // 'F'
+}
+async function onFrame(jpeg) {
+  clearTimeout(frameTimer);
+  const img = $('frame'), url = URL.createObjectURL(new Blob([jpeg], { type:'image/jpeg' }));
+  img.onload = async () => {
+    URL.revokeObjectURL(url);               // the frame is dropped as soon as it has been analysed
+    img.hidden = false; $('empty').hidden = true; tickFps();
+    try { lastDets = (await model.detect(img)).filter(d => d.score > .5); } catch { lastDets = []; }
+    drawBoxes(img, lastDets);
+    $('dets').textContent = lastDets.length ? 'Sees: ' + summary() : 'Nothing recognized yet';
+    showDetections();
+    requestFrame();
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); requestFrame(); };
+  img.src = url;
+}
+function onFrameData(e) {
+  const v = new Uint8Array(e.target.value.buffer);
+  if (expect === 0) {
+    if (v.length === 5 && v[0] === 83) {                 // 'S' + length
+      expect = v[1] | v[2] << 8 | v[3] << 16 | v[4] << 24; got = 0; buf = new Uint8Array(expect);
+    }
+    return;
+  }
+  buf.set(v.subarray(0, Math.min(v.length, expect - got)), got); got += v.length;
+  if (got >= expect) { const done = buf; expect = 0; buf = null; onFrame(done); }
+}
+function onEvent(e) {
+  const c = new Uint8Array(e.target.value.buffer)[0];
+  if (c === 84) ask('What am I looking at?');           // 'T'
+  if (c === 72 && lastAnswer) showAnswer(lastAnswer);   // 'H'
+}
+$('connect').onclick = async () => {
+  if (!navigator.bluetooth) {
+    setStatus('This browser can\'t use Bluetooth. On iPhone, open this page in the <b>Bluefy</b> app.'); return;
+  }
+  try {
+    await loadModel();
+    stopDemo();
+    setStatus('Choose <b>HALO</b> from the list...');
+    device = await navigator.bluetooth.requestDevice({ filters:[{ services:[SVC] }] });
+    device.addEventListener('gattserverdisconnected', () => {
+      chCtrl = chText = null; clearTimeout(frameTimer); expect = 0;
+      setStatus('Disconnected. Tap <b>Connect glasses</b> to reconnect.'); $('connect').disabled = false;
+    });
+    setStatus('Connecting...');
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    const chFrame = await svc.getCharacteristic(FRAME);
+    const chEvent = await svc.getCharacteristic(EVENT);
+    chCtrl = await svc.getCharacteristic(CTRL);
+    chText = await svc.getCharacteristic(TEXT);
+    chFrame.addEventListener('characteristicvaluechanged', onFrameData);
+    chEvent.addEventListener('characteristicvaluechanged', onEvent);
+    await chFrame.startNotifications();
+    await chEvent.startNotifications();
+    setStatus('<b>Connected</b> to ' + (device.name || 'HALO') + '.');
+    $('connect').disabled = true;
+    show('HALO\nconnected');
+    requestFrame();
+  } catch (e) {
+    setStatus('Could not connect: ' + e.message);
+  }
+};
+
+// ---------- test without the glasses: phone camera ----------
+let demoStream = null, demoRunning = false;
+async function demoLoop() {
+  const v = $('video');
+  if (!demoRunning) return;
+  if (v.readyState >= 2) {
+    try { lastDets = (await model.detect(v)).filter(d => d.score > .5); } catch { lastDets = []; }
+    drawBoxes(v, lastDets); tickFps();
+    $('dets').textContent = lastDets.length ? 'Sees: ' + summary() : 'Nothing recognized yet';
+    showDetections();
+  }
+  setTimeout(demoLoop, 400);     // roughly the frame rate the glasses will manage over Bluetooth
+}
+function stopDemo() {
+  demoRunning = false;
+  if (demoStream) { demoStream.getTracks().forEach(t => t.stop()); demoStream = null; }
+  $('video').hidden = true; $('demo').textContent = 'Test with phone camera';
+}
+$('demo').onclick = async () => {
+  if (demoRunning) { stopDemo(); $('empty').hidden = false; return; }
+  try {
+    await loadModel();
+    demoStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' }, audio:false });
+    const v = $('video'); v.srcObject = demoStream; await v.play();
+    v.hidden = false; $('frame').hidden = true; $('empty').hidden = true;
+    demoRunning = true; $('demo').textContent = 'Stop test';
+    setStatus('Testing with the phone camera. The display box shows what the glasses would show.');
+    demoLoop();
+  } catch (e) { setStatus('Camera not available: ' + e.message); }
+};
+
+show('HALO\nready');
+</script>
+</body>
+</html>
