@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HALO · Stage 1 parts</title>
+<style>
+  :root { --bg:#12100e; --card:#1c1916; --line:#2e2925; --fg:#efe8df; --mute:#a39a8f; --gold:#e2c48c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 "Segoe UI", system-ui, sans-serif; padding:20px 16px 40px; }
+  h1 { font-weight:300; letter-spacing:.3em; font-size:20px; margin:0; }
+  h1 span { color:var(--gold); }
+  .sub { color:var(--mute); font-size:12.5px; margin:4px 0 14px; }
+  .bar { display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line);
+         border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:13px; }
+  .bar b { color:var(--gold); font-weight:600; }
+  .track { flex:1; height:6px; background:var(--line); border-radius:99px; overflow:hidden; }
+  .track i { display:block; height:100%; width:0; background:var(--gold); transition:width .25s; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--mute); margin:18px 0 8px; font-weight:600; }
+  ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  li { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:grid;
+       grid-template-columns:22px 1fr auto; gap:4px 10px; align-items:start; }
+  li.done { opacity:.5; }
+  li.done .name { text-decoration:line-through; }
+  input[type=checkbox] { width:18px; height:18px; margin:2px 0 0; accent-color:var(--gold); cursor:pointer; }
+  .name { font-weight:600; }
+  .why { grid-column:2 / 4; color:var(--mute); font-size:12.5px; }
+  .price { color:var(--gold); font-variant-numeric:tabular-nums; white-space:nowrap; font-size:13px; }
+  a.buy { grid-column:2 / 4; justify-self:start; color:var(--gold); font-size:12.5px; text-decoration:none; border-bottom:1px solid rgba(226,196,140,.35); }
+  a.buy:hover { border-color:var(--gold); }
+  .tip { background:rgba(226,196,140,.08); border:1px solid rgba(226,196,140,.25); border-radius:10px; padding:10px 12px; font-size:12.5px; margin-top:8px; }
+  .tip b { color:var(--gold); }
+  .must { font-size:10.5px; color:#1d160b; background:var(--gold); border-radius:4px; padding:0 5px; margin-left:6px; font-weight:700; vertical-align:1px; }
+</style>
+</head>
+<body>
+<h1>HAL<span>O</span></h1>
+<div class="sub">Stage 1 · bench prototype parts · about $60–100</div>
+<div class="bar"><span><b id="count">0</b> of <span id="total">0</span> bought</span><div class="track"><i id="fill"></i></div></div>
+
+<h2>Parts</h2>
+<ul id="parts"></ul>
+<h2>Tools (if you don't have them)</h2>
+<ul id="tools"></ul>
+
+<h2>Before you order</h2>
+<div class="tip"><b>Get the "Sense" version</b> of the XIAO ESP32S3. It includes the camera and mic; the plain version doesn't. Seeed's own store is often cheaper: <a class="buy" style="border:0" href="https://www.seeedstudio.com" target="_blank" rel="noopener">seeedstudio.com</a></div>
+<div class="tip"><b>iPhone plan:</b> install the free <b>Bluefy</b> browser from the App Store. It can talk to the board over Bluetooth, so the HUD web page works for Stage 1. A proper iPhone app comes later and needs a Mac with Xcode.</div>
+<div class="tip"><b>Looks:</b> Stage 1 is a breadboard on your desk, not glasses. The look in the 3D model comes in Stages 4–5, with the custom board, battery cells, display engine and metal frame.</div>
+<div class="tip"><b>Links are Amazon searches.</b> Pick a seller with good reviews. Prices are estimates.</div>
+
+<script>
+const S = q => 'https://www.amazon.com/s?k=' + encodeURIComponent(q);
+const PARTS = [
+  { id:'xiao',   name:'Seeed XIAO ESP32S3 Sense', must:true, price:'$14–20', why:'The brain: camera, mic and Bluetooth/Wi-Fi on one tiny board', q:'Seeed XIAO ESP32S3 Sense' },
+  { id:'oled49', name:'0.49" SSD1306 OLED, 64×32, I2C', must:true, price:'$5–8', why:'Tiny display, close to the real HUD size', q:'0.49 inch OLED SSD1306 I2C' },
+  { id:'oled96', name:'0.96" SSD1306 OLED, I2C (multi-pack)', price:'$8', why:'Bigger, easier-to-read screen for testing', q:'0.96 inch SSD1306 OLED I2C' },
+  { id:'amp',    name:'MAX98357A I2S amplifier', must:true, price:'$8', why:'Drives the speaker', q:'MAX98357A I2S amplifier' },
+  { id:'bone',   name:'Small bone-conduction transducer', price:'$8–12', why:'Tests the private audio', q:'bone conduction transducer speaker small' },
+  { id:'touch',  name:'TTP223 touch sensor modules', must:true, price:'$6', why:'Tap-to-talk', q:'TTP223 capacitive touch module' },
+  { id:'lipo',   name:'3.7 V LiPo, ~400 mAh, small JST plug', price:'$8', why:'Untethered testing (the XIAO charges it)', q:'3.7V 400mAh LiPo battery small' },
+  { id:'bread',  name:'Breadboard + jumper wires', must:true, price:'$10', why:'Connect everything without soldering', q:'breadboard jumper wire kit' },
+  { id:'usbc',   name:'USB-C data cable', must:true, price:'$6', why:'Programming the board (charge-only cables won\'t work)', q:'USB C data cable short' },
+];
+const TOOLS = [
+  { id:'iron',   name:'Soldering iron kit', price:'$20–35', why:'Needed to attach the pin headers', q:'soldering iron kit temperature control' },
+  { id:'shrink', name:'Heat-shrink tubing', price:'$7', why:'Insulates soldered joints', q:'heat shrink tubing kit' },
+];
+const KEY = 'halo_parts_bought';
+let bought = {}; try { bought = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+function render(list, el) {
+  list.forEach(p => {
+    const li = document.createElement('li');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!bought[p.id];
+    cb.setAttribute('aria-label', 'Bought ' + p.name);
+    const name = document.createElement('div'); name.className = 'name'; name.textContent = p.name;
+    if (p.must) { const m = document.createElement('span'); m.className = 'must'; m.textContent = 'NEED'; name.appendChild(m); }
+    const price = document.createElement('div'); price.className = 'price'; price.textContent = p.price;
+    const why = document.createElement('div'); why.className = 'why'; why.textContent = p.why;
+    const a = document.createElement('a'); a.className = 'buy'; a.href = S(p.q); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Find on Amazon →';
+    li.append(cb, name, price, why, a);
+    li.classList.toggle('done', cb.checked);
+    cb.onchange = () => { bought[p.id] = cb.checked; li.classList.toggle('done', cb.checked); save(); };
+    el.appendChild(li);
+  });
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(bought)); } catch {} update(); }
+function update() {
+  const all = [...PARTS, ...TOOLS], n = all.filter(p => bought[p.id]).length;
+  document.getElementById('count').textContent = n;
+  document.getElementById('total').textContent = all.length;
+  document.getElementById('fill').style.width = (n / all.length * 100) + '%';
+}
+render(PARTS, document.getElementById('parts'));
+render(TOOLS, document.getElementById('tools'));
+update();
+</script>
+</body>
+</html>
