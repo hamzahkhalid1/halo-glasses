@@ -91,7 +91,8 @@
   .view .empty { position:absolute; inset:0; display:grid; place-items:center; color:var(--mute); font-size:13px; text-align:center; padding:24px;
                  background:radial-gradient(circle at 50% 50%, rgba(95,230,255,.07), transparent 60%); }
   .view .scan { position:absolute; left:0; right:0; height:40%; top:-40%; pointer-events:none;
-                background:linear-gradient(180deg, transparent, rgba(95,230,255,.10) 85%, rgba(95,230,255,.35)); animation:scan 3.2s linear infinite; }
+                background:linear-gradient(180deg, transparent, rgba(95,230,255,.10) 85%, rgba(95,230,255,.35)); display:none; }
+  .view.boot .scan { display:block; animation:scan 1.4s cubic-bezier(.4,0,.2,1) 1 forwards; }   /* plays once when the feed starts */
   @keyframes scan { to { top:100%; } }
   .view .reticle { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; pointer-events:none; opacity:.55; }
   .view .hudtxt { position:absolute; font:500 10px var(--mono); letter-spacing:.14em; color:var(--hud2); text-shadow:0 0 6px #000; pointer-events:none; }
@@ -236,7 +237,7 @@
           <video id="video" playsinline muted hidden></video>
           <canvas id="boxes"></canvas>
           <div class="empty" id="empty">No feed yet.<br>Connect the glasses, or test with your phone camera.</div>
-          <div class="scan"></div>
+          <div class="scan" onanimationend="this.parentNode.classList.remove('boot')"></div>
           <svg class="reticle" viewBox="0 0 46 46" fill="none" stroke="#a6f4ff" stroke-width="1.2"><circle cx="23" cy="23" r="9"/><path d="M23 0v10M23 36v10M0 23h10M36 23h10"/></svg>
           <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
           <div class="hudtxt tl" id="hudMode">STANDBY</div>
@@ -383,7 +384,9 @@ function setMode(m, title) {
   $('hudMode').textContent = { offline:'STANDBY', connecting:'LINKING', live:'● LIVE', demo:'● DEMO' }[m];
   $('hudSrc').textContent = { offline:'SRC · NONE', connecting:'SRC · BLE', live:'SRC · HALO / BLE', demo:'SRC · PHONE CAM' }[m];
   if (m === 'live' || m === 'demo') upStart = upStart || Date.now(); else upStart = 0;
-  $('viewBox').classList.toggle('idle', !(m === 'live' || m === 'demo'));
+  const on = m === 'live' || m === 'demo', v = $('viewBox');
+  if (on && v.classList.contains('idle')) { v.classList.remove('boot'); void v.offsetWidth; v.classList.add('boot'); }   // one boot scan when the feed starts
+  v.classList.toggle('idle', !on);
 }
 function setStatus(html) { $('status').innerHTML = html; }
 setInterval(() => {
