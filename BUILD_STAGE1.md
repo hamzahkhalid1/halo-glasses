@@ -117,8 +117,92 @@ Expect about **1–3 frames per second**. That's the Bluetooth limit, and it's e
 
 ---
 
-## Next: Stage 1b
+# Stage 1b: voice, speaker and battery
 
-- Voice questions from the XIAO's built-in mic
-- Audio through the MAX98357A amp and the bone-conduction speaker
-- Running on the LiPo battery
+Do this once Stage 1 works: the camera feeds your iPhone and text appears on the OLED.
+
+**What you get**
+- **Hold the touch pad and talk** (up to 8 seconds). The XIAO's built-in mic sends your voice to the iPhone, which turns it into text **on the phone** and asks Claude. Your voice isn't uploaded; only the text of your question goes to Claude.
+- **Tap** still asks "What am I looking at?"
+- **Answers are spoken** through the bone-conduction speaker. The volume is capped in code, and you can switch it off in Settings.
+- **Battery power**, so there's no USB cable.
+
+**Board code:** [`firmware/halo_stage1b/halo_stage1b.ino`](firmware/halo_stage1b/halo_stage1b.ino)
+
+## 7. Install two more libraries
+
+In Arduino IDE → **Tools → Manage Libraries**, install:
+- **ESP8266Audio** by Earle F. Philhower, III
+- **ESP8266SAM** by Earle F. Philhower, III
+
+They work on the ESP32 too, despite the names. SAM is a small speech synthesizer that runs on the board itself. It sounds robotic, like an old computer voice. A natural voice comes later with the iPhone app.
+
+## 8. Wire the amp and speaker
+
+| From (MAX98357A) | To |
+|---|---|
+| **VIN** | XIAO **3V3** |
+| **GND** | XIAO **GND** |
+| **BCLK** | XIAO **D2** |
+| **LRC** | XIAO **D3** |
+| **DIN** | XIAO **D6** |
+| **GAIN** | the amp's own **VIN** pin (6 dB instead of the default 9 dB: quieter, better for privacy) |
+| **SD** | leave unconnected |
+| Speaker **+** / **−** | the bone-conduction transducer's two wires |
+
+```
+   XIAO                MAX98357A              transducer
+   3V3 ─────────────── VIN ──┐
+   GND ─────────────── GND   │
+   D2  ─────────────── BCLK  │
+   D3  ─────────────── LRC   │
+   D6  ─────────────── DIN   │
+                       GAIN ─┘ (to VIN = quieter)
+                       +  ───────────────── wire 1
+                       −  ───────────────── wire 2
+```
+
+- The mic is already built into the XIAO Sense camera board, so there's nothing to wire for it.
+- Running the amp from **3V3** instead of 5V also keeps it quieter, which is what you want for privacy.
+- To change the volume in code, edit `SPEAKER_VOLUME` (0.0–1.0, default 0.35) near the top of the file.
+
+## 9. Add the battery
+
+**Be careful with LiPo cells:**
+- Never short the wires together.
+- Never puncture or bend the cell.
+- Don't charge it unattended.
+- Stop using it if it swells.
+
+The XIAO ESP32S3 charges a single-cell LiPo through USB-C and switches to it when you unplug.
+
+1. Find the **BAT+** and **BAT−** pads on the **underside** of the XIAO (marked + and −).
+2. Cut the battery's plug off **one wire at a time**, so the two wires never touch. Strip about 2 mm of each.
+3. Tin each pad with a little solder. Solder **red to +** and **black to −**.
+   - **Double-check the polarity before you solder.** Many cheap batteries use red for + but not all; check the label.
+4. Cover any bare metal with heat-shrink or tape.
+5. Plug in USB-C to charge. The XIAO's small charge light comes on while it's charging.
+
+## 10. Upload and test
+
+1. Open `firmware/halo_stage1b/halo_stage1b.ino`, pick your screen at the top, and upload with the same Tools settings as before (**PSRAM: OPI PSRAM**).
+2. On the iPhone, open the page in Bluefy.
+   - The first time, go to **Settings → Download voice model** (about 40 MB, downloaded once). Do it on Wi-Fi.
+3. Tap **Connect glasses**.
+4. **Hold** the touch pad, say "What time is it?", then let go. The OLED shows "Listening...", then "Thinking...", then the answer, and the speaker says it.
+5. **Tap** the pad to ask what it sees.
+
+**No board yet?** Use the page's **Hold to talk (phone mic)** button to try voice with your iPhone's own mic.
+
+| Problem | Fix |
+|---|---|
+| Upload error about `AudioOutput.h` or `ESP8266SAM.h` | Install both libraries from step 7. |
+| No sound | Check BCLK→D2, LRC→D3, DIN→D6, and the transducer wires on + and −. Raise `SPEAKER_VOLUME` a little. |
+| "Didn't catch that" every time | Speak close to the XIAO. Raise `MIC_GAIN` from 4 to 6 in the code. |
+| Voice model won't download | Use Wi-Fi, keep the page open until it says "Voice ready", then try again. |
+| Board resets when it speaks | The battery is low or the USB cable is weak. Charge it, or try another cable. |
+
+## Next: Stage 2
+
+- Move from Bluefy to a real **iPhone app** (Swift, built on your Mac) with a natural voice, background connection and auto-reconnect.
+- Then Stage 3: the display optics test rig.

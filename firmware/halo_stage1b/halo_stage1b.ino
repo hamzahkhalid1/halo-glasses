@@ -1,0 +1,280 @@
+/*
+  HALO Stage 1b firmware: Seeed XIAO ESP32S3 Sense
+  Everything from Stage 1, plus:
+  - Voice: hold the touch pad and talk. The built-in mic streams your voice to the phone
+    (8 kHz, compressed) while you hold it, up to 8 seconds. Nothing is stored.
+  - Speaker: the phone sends the answer text; the board speaks it through the
+    MAX98357A amp and the bone-conduction transducer, with the volume capped.
+  - Battery: runs from a LiPo soldered to the BAT pads (see BUILD_STAGE1.md).
+
+  Touch pad
+  - Tap:  "What am I looking at?"
+  - Hold: talk (release to send)
+
+  Arduino IDE setup
+  - Board package "esp32" by Espressif (3.x), board "XIAO_ESP32S3", Tools > PSRAM: "OPI PSRAM"
+  - Libraries: "U8g2" (olikraus), "ESP8266Audio" and "ESP8266SAM" (both by Earle F. Philhower)
+
+  Wiring (Stage 1 + amp)
+  - OLED   SDA -> D4, SCL -> D5, VCC -> 3V3, GND -> GND
+  - TTP223 I/O -> D1, VCC -> 3V3, GND -> GND
+  - MAX98357A  BCLK -> D2, LRC -> D3, DIN -> D6, VIN -> 3V3, GND -> GND, GAIN -> VIN (6 dB, quieter than the default)
+               speaker + / - -> bone-conduction transducer
+*/
+
+#include <Arduino.h>
+#include <Wire.h>
+#include <U8g2lib.h>
+#include "esp_camera.h"
+#include <ESP_I2S.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLEUtils.h>
+#include <BLE2902.h>
+#include <AudioOutput.h>
+#include <ESP8266SAM.h>
+
+// ---------- pick your screen: comment one line out ----------
+#define SCREEN_049   // 0.49" 64x32
+// #define SCREEN_096   // 0.96" 128x64
+
+#ifdef SCREEN_049
+U8G2_SSD1306_64X32_1F_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
+const uint8_t *FONT = u8g2_font_5x7_tf;  const int CHAR_W = 5, LINE_H = 8, COLS = 12, ROWS = 4;
+#else
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
+const uint8_t *FONT = u8g2_font_6x10_tf; const int CHAR_W = 6, LINE_H = 10, COLS = 21, ROWS = 6;
+#endif
+
+const int TOUCH_PIN = 2;                       // D1
+const int AMP_BCLK = 3, AMP_LRC = 4, AMP_DIN = 43;   // D2, D3, D6
+const int MIC_CLK = 42, MIC_DATA = 41;         // built-in PDM mic on the Sense board
+const float SPEAKER_VOLUME = 0.35;             // 0..1. Capped low so people nearby can't hear it
+const int MIC_GAIN = 4;
+const uint32_t MAX_TALK_MS = 8000;
+
+// ---------- Bluetooth: must match link.html ----------
+#define SVC_UUID   "7a1f0001-3c2b-4d8e-9a10-48414c4f0000"
+#define FRAME_UUID "7a1f0002-3c2b-4d8e-9a10-48414c4f0000"   // notify: JPEG frames
+#define CTRL_UUID  "7a1f0003-3c2b-4d8e-9a10-48414c4f0000"   // write: 'F' = send one frame
+#define TEXT_UUID  "7a1f0004-3c2b-4d8e-9a10-48414c4f0000"   // write: text to show
+#define EVENT_UUID "7a1f0005-3c2b-4d8e-9a10-48414c4f0000"   // notify: 'T' tap, 'D' talk start, 'U' talk end
+#define AUDIO_UUID "7a1f0006-3c2b-4d8e-9a10-48414c4f0000"   // notify: 'A' start, mu-law audio, 'E' end
+#define SAY_UUID   "7a1f0007-3c2b-4d8e-9a10-48414c4f0000"   // write: text to speak
+
+BLECharacteristic *frameChar, *eventChar, *audioChar;
+volatile bool connected = false, frameWanted = false, textChanged = false, sayWanted = false;
+volatile uint16_t mtu = 23;
+String shownText = "HALO\nwaiting for\nphone...", sayText;
+
+I2SClass mic, spk;
+
+// ---------- speaker output for the SAM speech synthesizer ----------
+class I2SSpeaker : public AudioOutput {
+  int16_t buf[128]; int n = 0; bool running = false; int rateNow = 0;
+ public:
+  bool SetRate(int hz) override { hertz = hz; return true; }
+  bool begin() override {
+    if (!running || rateNow != hertz) {
+      if (running) spk.end();
+      running = spk.begin(I2S_MODE_STD, hertz ? hertz : 22050, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
+      rateNow = hertz;
+    }
+    n = 0; return running;
+  }
+  bool ConsumeSample(int16_t sample[2]) override {
+    buf[n++] = Amplify(sample[0]);
+    if (n == 128) { spk.write((uint8_t *)buf, sizeof(buf)); n = 0; }
+    return true;
+  }
+  void flushBuf() { if (n) { spk.write((uint8_t *)buf, n * 2); n = 0; } }
+  bool stop() override { flushBuf(); return true; }
+};
+I2SSpeaker speaker;
+ESP8266SAM sam;
+
+// ---------- camera (XIAO ESP32S3 Sense pin map) ----------
+bool startCamera() {
+  camera_config_t c = {};
+  c.ledc_channel = LEDC_CHANNEL_0;  c.ledc_timer = LEDC_TIMER_0;
+  c.pin_d0 = 15; c.pin_d1 = 17; c.pin_d2 = 18; c.pin_d3 = 16;
+  c.pin_d4 = 14; c.pin_d5 = 12; c.pin_d6 = 11; c.pin_d7 = 48;
+  c.pin_xclk = 10; c.pin_pclk = 13; c.pin_vsync = 38; c.pin_href = 47;
+  c.pin_sccb_sda = 40; c.pin_sccb_scl = 39; c.pin_pwdn = -1; c.pin_reset = -1;
+  c.xclk_freq_hz = 20000000;
+  c.pixel_format = PIXFORMAT_JPEG;
+  c.frame_size = FRAMESIZE_QVGA;
+  c.jpeg_quality = 14;
+  c.fb_count = 1;
+  c.fb_location = CAMERA_FB_IN_PSRAM;
+  c.grab_mode = CAMERA_GRAB_LATEST;
+  return esp_camera_init(&c) == ESP_OK;
+}
+
+// ---------- display ----------
+void drawText(const String &s) {
+  oled.clearBuffer();
+  oled.setFont(FONT);
+  int row = 0, col = 0;
+  String word;
+  auto putWord = [&](const String &w) {
+    if (col > 0 && col + (int)w.length() > COLS) { row++; col = 0; }
+    if (row >= ROWS) return;
+    oled.drawStr(col * CHAR_W, (row + 1) * LINE_H - 1, w.c_str());
+    col += w.length();
+  };
+  for (size_t i = 0; i <= s.length() && row < ROWS; i++) {
+    char ch = i < s.length() ? s[i] : '\n';
+    if (ch == ' ' || ch == '\n') {
+      if (word.length()) { putWord(word); word = ""; }
+      if (ch == ' ' && col > 0 && col < COLS) col++;
+      if (ch == '\n') { row++; col = 0; }
+    } else {
+      word += ch;
+      if ((int)word.length() >= COLS) { putWord(word); word = ""; }
+    }
+  }
+  oled.sendBuffer();
+}
+
+// ---------- Bluetooth callbacks ----------
+class ServerCB : public BLEServerCallbacks {
+  void onConnect(BLEServer *s) override { connected = true; shownText = "HALO\nconnected"; textChanged = true; }
+  void onDisconnect(BLEServer *s) override {
+    connected = false; frameWanted = false; mtu = 23;
+    shownText = "HALO\nwaiting for\nphone..."; textChanged = true;
+    BLEDevice::startAdvertising();
+  }
+  void onMtuChanged(BLEServer *s, esp_ble_gatts_cb_param_t *p) override { mtu = p->mtu.mtu; }
+};
+class CtrlCB : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override { String v = c->getValue(); if (v.length() && v[0] == 'F') frameWanted = true; }
+};
+class TextCB : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override { shownText = c->getValue(); textChanged = true; }
+};
+class SayCB : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override { sayText = c->getValue(); sayWanted = true; }
+};
+
+void notifyByte(BLECharacteristic *ch, uint8_t b) { ch->setValue(&b, 1); ch->notify(); }
+
+// ---------- send one camera frame ----------
+void sendFrame() {
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) return;
+  uint32_t len = fb->len;
+  uint8_t head[5] = { 'S', (uint8_t)len, (uint8_t)(len >> 8), (uint8_t)(len >> 16), (uint8_t)(len >> 24) };
+  frameChar->setValue(head, 5); frameChar->notify();
+  size_t chunk = mtu > 23 ? min<size_t>(mtu - 3, 509) : 180;
+  for (size_t off = 0; off < len && connected; off += chunk) {
+    size_t n = min(chunk, (size_t)(len - off));
+    frameChar->setValue(fb->buf + off, n);
+    frameChar->notify();
+    delay(4);
+  }
+  esp_camera_fb_return(fb);             // frame is freed right away, nothing is kept
+}
+
+// ---------- voice: G.711 mu-law, 8 kHz ----------
+uint8_t muLaw(int16_t pcm) {
+  const int BIAS = 0x84, CLIP = 32635;
+  int sign = (pcm >> 8) & 0x80;
+  int s = sign ? -(int)pcm : pcm;
+  if (s > CLIP) s = CLIP;
+  s += BIAS;
+  int exponent = 7;
+  for (int mask = 0x4000; (s & mask) == 0 && exponent > 0; mask >>= 1) exponent--;
+  int mantissa = (s >> (exponent + 3)) & 0x0F;
+  return ~(sign | (exponent << 4) | mantissa);
+}
+
+void recordWhileHeld() {
+  notifyByte(eventChar, 'D');
+  drawText("Listening...");
+  notifyByte(audioChar, 'A');
+  int16_t in[320];                       // 20 ms at 16 kHz
+  uint8_t out[160];                      // 20 ms at 8 kHz, mu-law
+  uint32_t start = millis();
+  size_t chunk = mtu > 23 ? min<size_t>(mtu - 3, 160) : 20;
+  while (digitalRead(TOUCH_PIN) == HIGH && millis() - start < MAX_TALK_MS && connected) {
+    size_t got = mic.readBytes((char *)in, sizeof(in)) / 2;
+    int m = 0;
+    for (size_t i = 0; i + 1 < got; i += 2) {        // 16 kHz -> 8 kHz, averaging pairs
+      int32_t s = ((int32_t)in[i] + in[i + 1]) / 2 * MIC_GAIN;
+      if (s > 32767) s = 32767; if (s < -32768) s = -32768;
+      out[m++] = muLaw((int16_t)s);
+    }
+    for (int off = 0; off < m; off += chunk) {
+      int n = min((int)chunk, m - off);
+      if (n < 2) break;                              // 1-byte packets are reserved for markers
+      audioChar->setValue(out + off, n); audioChar->notify();
+    }
+  }
+  notifyByte(audioChar, 'E');
+  notifyByte(eventChar, 'U');
+  drawText("Thinking...");
+  while (digitalRead(TOUCH_PIN) == HIGH) delay(5);  // wait for release if we hit the time limit
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(TOUCH_PIN, INPUT);
+  oled.begin();
+  drawText("HALO\nstarting...");
+
+  if (!startCamera()) { drawText("Camera error\nCheck PSRAM:\nOPI PSRAM"); Serial.println("Camera init failed"); }
+
+  // the PDM mic needs the first I2S port, so start it before the speaker
+  mic.setPinsPdmRx(MIC_CLK, MIC_DATA);
+  if (!mic.begin(I2S_MODE_PDM_RX, 16000, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO)) Serial.println("Mic init failed");
+  spk.setPins(AMP_BCLK, AMP_LRC, AMP_DIN);
+  speaker.SetGain(SPEAKER_VOLUME);
+
+  BLEDevice::init("HALO");
+  BLEDevice::setMTU(517);
+  BLEServer *server = BLEDevice::createServer();
+  server->setCallbacks(new ServerCB());
+  BLEService *svc = server->createService(BLEUUID(SVC_UUID), 30);
+  frameChar = svc->createCharacteristic(FRAME_UUID, BLECharacteristic::PROPERTY_NOTIFY);
+  frameChar->addDescriptor(new BLE2902());
+  eventChar = svc->createCharacteristic(EVENT_UUID, BLECharacteristic::PROPERTY_NOTIFY);
+  eventChar->addDescriptor(new BLE2902());
+  audioChar = svc->createCharacteristic(AUDIO_UUID, BLECharacteristic::PROPERTY_NOTIFY);
+  audioChar->addDescriptor(new BLE2902());
+  svc->createCharacteristic(CTRL_UUID, BLECharacteristic::PROPERTY_WRITE)->setCallbacks(new CtrlCB());
+  svc->createCharacteristic(TEXT_UUID, BLECharacteristic::PROPERTY_WRITE)->setCallbacks(new TextCB());
+  svc->createCharacteristic(SAY_UUID, BLECharacteristic::PROPERTY_WRITE)->setCallbacks(new SayCB());
+  svc->start();
+  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  adv->addServiceUUID(SVC_UUID);
+  adv->setScanResponse(true);
+  BLEDevice::startAdvertising();
+
+  drawText(shownText);
+  Serial.println("HALO ready, advertising as \"HALO\"");
+}
+
+void loop() {
+  if (textChanged) { textChanged = false; drawText(shownText); }
+  if (sayWanted) {
+    sayWanted = false;
+    String t = sayText;
+    sam.Say(&speaker, t.c_str());        // blocks until finished speaking
+  }
+  if (connected && frameWanted) { frameWanted = false; sendFrame(); }
+
+  // touch: short tap = 'T', hold for 0.4 s = talk
+  static bool down = false; static uint32_t t0 = 0;
+  bool now = digitalRead(TOUCH_PIN) == HIGH;
+  if (now && !down) { down = true; t0 = millis(); }
+  if (now && down && millis() - t0 > 400) {
+    if (connected) recordWhileHeld();
+    down = false;
+  }
+  if (!now && down) {
+    down = false;
+    if (millis() - t0 > 40 && connected) notifyByte(eventChar, 'T');
+  }
+  delay(5);
+}

@@ -63,7 +63,7 @@
 <div class="card">
   <p class="lab">Glasses display (live copy)</p>
   <canvas id="oled" width="128" height="64" aria-label="Copy of the glasses display"></canvas>
-  <div class="note">Tap the touch pad: "What am I looking at?" · Hold: repeat the last answer</div>
+  <div class="note">Touch pad: <b>tap</b> = "What am I looking at?" · <b>hold and talk</b> = ask anything (Stage 1b)</div>
 </div>
 
 <div class="card">
@@ -71,6 +71,10 @@
   <div class="row">
     <input id="q" type="text" placeholder="Type a question..." autocomplete="off">
     <button id="ask">Ask</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="talk" class="ghost">Hold to talk (phone mic)</button>
+    <span id="voiceState" class="note" style="margin:0"></span>
   </div>
   <div id="log" style="margin-top:8px"></div>
 </div>
@@ -84,11 +88,18 @@
     <input id="model" type="text" placeholder="Model">
   </div>
   <div class="row" style="margin-top:8px">
+    <label><input id="speakGlasses" type="checkbox"> Speak answers on the glasses (volume capped)</label>
+  </div>
+  <div class="row" style="margin-top:8px">
     <label><input id="speak" type="checkbox"> Speak answers on the phone</label>
   </div>
   <div class="row" style="margin-top:8px">
     <label><input id="small" type="checkbox"> Small display (0.49", 64×32)</label>
   </div>
+  <div class="row" style="margin-top:8px">
+    <button id="preload" class="ghost">Download voice model (~40 MB, once)</button>
+  </div>
+  <div class="note">Speech is turned into text on this phone. Your voice is not uploaded.</div>
   <div class="note">Frames are processed in memory and discarded. Nothing is recorded or uploaded; only your question and a list of detected objects go to Claude.</div>
 </details>
 
@@ -99,6 +110,8 @@ const FRAME = '7a1f0002-3c2b-4d8e-9a10-48414c4f0000';
 const CTRL  = '7a1f0003-3c2b-4d8e-9a10-48414c4f0000';
 const TEXT  = '7a1f0004-3c2b-4d8e-9a10-48414c4f0000';
 const EVENT = '7a1f0005-3c2b-4d8e-9a10-48414c4f0000';
+const AUDIO = '7a1f0006-3c2b-4d8e-9a10-48414c4f0000';   // Stage 1b
+const SAY   = '7a1f0007-3c2b-4d8e-9a10-48414c4f0000';   // Stage 1b
 
 const $ = id => document.getElementById(id);
 const store = { get:k => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -106,6 +119,8 @@ const store = { get:k => { try { return localStorage.getItem(k); } catch { retur
 $('key').value = store.get('halo_key') || '';
 $('model').value = store.get('halo_model') || 'claude-haiku-5-5';
 $('speak').checked = store.get('halo_link_speak') === '1';
+$('speakGlasses').checked = store.get('halo_link_speak_glasses') !== '0';
+$('speakGlasses').onchange = e => store.set('halo_link_speak_glasses', e.target.checked ? '1' : '0');
 $('small').checked = store.get('halo_link_small') === '1';
 $('key').onchange = e => store.set('halo_key', e.target.value.trim());
 $('model').onchange = e => store.set('halo_model', e.target.value.trim());
@@ -187,6 +202,7 @@ function showDetections() {
 }
 function showAnswer(text) {
   lastAnswer = text; answerUntil = Date.now() + 9000; show(text);
+  if (chSay && $('speakGlasses').checked && text !== 'Thinking...') chSay.writeValueWithResponse(new TextEncoder().encode(ascii(text).slice(0, 180))).catch(() => {});
   if ($('speak').checked && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); }
 }
 
@@ -229,6 +245,7 @@ let frames = [];
 function tickFps() { const now = performance.now(); frames.push(now); frames = frames.filter(t => now - t < 3000); $('fps').textContent = `· ${(frames.length / 3).toFixed(1)} fps`; }
 
 // ---------- glasses over Bluetooth ----------
+let chSay = null;
 let device = null, chCtrl = null, chText = null, expect = 0, got = 0, buf = null, frameTimer = null;
 function requestFrame() {
   if (!chCtrl) return;
@@ -265,7 +282,9 @@ function onFrameData(e) {
 function onEvent(e) {
   const c = new Uint8Array(e.target.value.buffer)[0];
   if (c === 84) ask('What am I looking at?');           // 'T'
-  if (c === 72 && lastAnswer) showAnswer(lastAnswer);   // 'H'
+  if (c === 72 && lastAnswer) showAnswer(lastAnswer);   // 'H' (Stage 1 firmware)
+  if (c === 68) { voiceBytes = []; answerUntil = Date.now() + 10000; shown = 'Listening...'; $('voiceState').textContent = 'Listening on the glasses...'; }   // 'D'
+  if (c === 85) finishGlassesVoice();                    // 'U'
 }
 $('connect').onclick = async () => {
   if (!navigator.bluetooth) {
@@ -277,7 +296,7 @@ $('connect').onclick = async () => {
     setStatus('Choose <b>HALO</b> from the list...');
     device = await navigator.bluetooth.requestDevice({ filters:[{ services:[SVC] }] });
     device.addEventListener('gattserverdisconnected', () => {
-      chCtrl = chText = null; clearTimeout(frameTimer); expect = 0;
+      chCtrl = chText = chSay = null; clearTimeout(frameTimer); expect = 0;
       setStatus('Disconnected. Tap <b>Connect glasses</b> to reconnect.'); $('connect').disabled = false;
     });
     setStatus('Connecting...');
@@ -291,6 +310,12 @@ $('connect').onclick = async () => {
     chEvent.addEventListener('characteristicvaluechanged', onEvent);
     await chFrame.startNotifications();
     await chEvent.startNotifications();
+    try {                                                  // Stage 1b: voice + speaker (skipped on Stage 1 firmware)
+      const chAudio = await svc.getCharacteristic(AUDIO);
+      chAudio.addEventListener('characteristicvaluechanged', onAudioData);
+      await chAudio.startNotifications();
+      chSay = await svc.getCharacteristic(SAY);
+    } catch { chSay = null; }
     setStatus('<b>Connected</b> to ' + (device.name || 'HALO') + '.');
     $('connect').disabled = true;
     show('HALO\nconnected');
@@ -331,6 +356,92 @@ $('demo').onclick = async () => {
   } catch (e) { setStatus('Camera not available: ' + e.message); }
 };
 
+// ---------- voice (Stage 1b): speech to text runs on this phone ----------
+let asr = null, asrLoading = null;
+function loadAsr() {
+  if (asr) return Promise.resolve(asr);
+  if (!asrLoading) asrLoading = (async () => {
+    $('voiceState').textContent = 'Downloading voice model (first time only)...';
+    const { pipeline } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2');
+    asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en');
+    $('voiceState').textContent = 'Voice ready.';
+    return asr;
+  })().catch(e => { asrLoading = null; $('voiceState').textContent = 'Voice model failed: ' + e.message; throw e; });
+  return asrLoading;
+}
+$('preload').onclick = () => loadAsr().catch(() => {});
+
+async function transcribe(samples16k) {
+  if (samples16k.length < 16000 * .3) { $('voiceState').textContent = 'Too short. Hold and talk.'; return ''; }
+  $('voiceState').textContent = 'Turning speech into text...';
+  const model = await loadAsr();
+  const out = await model(samples16k);
+  const text = (out.text || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+  $('voiceState').textContent = text ? '' : 'Didn\'t catch that.';
+  return text;
+}
+async function handleSpeech(samples16k) {
+  try {
+    const q = await transcribe(samples16k);
+    if (q) ask(q); else showAnswer('Didn\'t catch that');
+  } catch (e) { log('sys', 'Voice error: ' + e.message); }
+}
+
+// mu-law (G.711) from the glasses, 8 kHz -> float 16 kHz
+const muTable = new Float32Array(256).map((_, i) => {
+  const u = ~i & 255, sign = u & 0x80, exp = (u >> 4) & 7, man = u & 15;
+  const mag = ((man << 3) + 0x84 << exp) - 0x84;
+  return (sign ? -mag : mag) / 32768;
+});
+let voiceBytes = [];
+function onAudioData(e) {
+  const v = new Uint8Array(e.target.value.buffer);
+  if (v.length === 1 && v[0] === 65) { voiceBytes = []; return; }       // 'A' start
+  if (v.length === 1 && v[0] === 69) return;                            // 'E' end (handled on 'U')
+  voiceBytes.push(v.slice());
+}
+function finishGlassesVoice() {
+  const total = voiceBytes.reduce((n, b) => n + b.length, 0);
+  const s8 = new Float32Array(total); let o = 0;
+  voiceBytes.forEach(b => { for (const x of b) s8[o++] = muTable[x]; });
+  voiceBytes = [];
+  const s16 = new Float32Array(total * 2);
+  for (let i = 0; i < total; i++) { s16[2*i] = s8[i]; s16[2*i+1] = i + 1 < total ? (s8[i] + s8[i+1]) / 2 : s8[i]; }
+  show('Thinking...');
+  handleSpeech(s16);
+}
+
+// phone mic: test voice without the glasses (hold the button)
+let micCtx = null, micStream = null, micNode = null, micChunks = [];
+async function startPhoneMic() {
+  try {
+    loadAsr().catch(() => {});
+    micStream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true } });
+    micCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = micCtx.createMediaStreamSource(micStream);
+    micNode = micCtx.createScriptProcessor(4096, 1, 1);
+    micChunks = [];
+    micNode.onaudioprocess = ev => micChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+    src.connect(micNode); micNode.connect(micCtx.destination);
+    $('voiceState').textContent = 'Listening... release to send';
+    show('Listening...');
+  } catch (e) { $('voiceState').textContent = 'Mic not available: ' + e.message; }
+}
+function stopPhoneMic() {
+  if (!micCtx) return;
+  const rate = micCtx.sampleRate;
+  micNode.disconnect(); micStream.getTracks().forEach(t => t.stop()); micCtx.close();
+  micCtx = null;
+  const total = micChunks.reduce((n, c) => n + c.length, 0), all = new Float32Array(total); let o = 0;
+  micChunks.forEach(c => { all.set(c, o); o += c.length; }); micChunks = [];
+  const outLen = Math.floor(total * 16000 / rate), s16 = new Float32Array(outLen);   // resample to 16 kHz
+  for (let i = 0; i < outLen; i++) { const x = i * rate / 16000, j = Math.floor(x), f = x - j; s16[i] = (all[j] || 0) * (1 - f) + (all[j + 1] || 0) * f; }
+  show('Thinking...');
+  handleSpeech(s16);
+}
+const talk = $('talk');
+talk.addEventListener('pointerdown', e => { e.preventDefault(); talk.setPointerCapture(e.pointerId); talk.textContent = 'Listening... release to send'; startPhoneMic(); });
+['pointerup', 'pointercancel'].forEach(ev => talk.addEventListener(ev, () => { talk.textContent = 'Hold to talk (phone mic)'; stopPhoneMic(); }));
 show('HALO\nready');
 </script>
 </body>
