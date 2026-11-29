@@ -3,105 +3,333 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05080b">
 <title>HALO Link</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 <style>
-  :root { --bg:#100e0c; --card:#1b1815; --line:#2e2925; --fg:#efe8df; --mute:#a39a8f; --gold:#e2c48c; --hud:#7ff0ff; }
-  * { box-sizing:border-box; }
+  :root {
+    --bg:#05080b; --panel:rgba(14,22,28,.72); --panel2:rgba(20,32,40,.6); --line:rgba(95,230,255,.14); --line2:rgba(95,230,255,.32);
+    --fg:#e6f6fb; --mute:#7f98a3; --hud:#5fe6ff; --hud2:#a6f4ff; --gold:#e2c48c; --warn:#ff8a6b; --ok:#6dffb3;
+    --sans:"Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif; --mono:"JetBrains Mono", ui-monospace, Menlo, monospace;
+    --tabh:64px;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   [hidden] { display:none !important; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
-         padding:max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); max-width:560px; margin-inline:auto; }
-  h1 { font-weight:300; letter-spacing:.3em; font-size:20px; margin:0; }
-  h1 span { color:var(--gold); }
-  .sub { color:var(--mute); font-size:12.5px; margin:2px 0 14px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
-  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  button { background:var(--gold); color:#1d160b; border:0; border-radius:999px; padding:10px 16px; font-weight:600; font-size:14px; font-family:inherit; cursor:pointer; }
-  button.ghost { background:transparent; color:var(--fg); border:1px solid var(--line); }
-  button:disabled { opacity:.4; cursor:default; }
-  button:focus-visible, input:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
-  #status { font-size:13px; color:var(--mute); }
+  html, body { margin:0; min-height:100%; }
+  body {
+    background:
+      radial-gradient(900px 500px at 50% -10%, rgba(95,230,255,.12), transparent 60%),
+      radial-gradient(600px 400px at 100% 100%, rgba(226,196,140,.06), transparent 60%),
+      linear-gradient(rgba(95,230,255,.035) 1px, transparent 1px) 0 0 / 100% 28px,
+      linear-gradient(90deg, rgba(95,230,255,.035) 1px, transparent 1px) 0 0 / 28px 100%,
+      var(--bg);
+    background-attachment:fixed;
+    color:var(--fg); font:14px/1.5 var(--sans);
+    padding:max(14px, env(safe-area-inset-top)) 14px calc(var(--tabh) + max(18px, env(safe-area-inset-bottom)));
+  }
+  .wrap { max-width:560px; margin:0 auto; }
+  button, input { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  button:focus-visible, input:focus-visible, label:focus-within { outline:2px solid var(--hud); outline-offset:2px; }
+
+  /* header */
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .brand { display:flex; align-items:baseline; gap:10px; }
+  .brand h1 { margin:0; font-weight:300; letter-spacing:.42em; font-size:20px; }
+  .brand h1 span { color:var(--hud); text-shadow:0 0 12px rgba(95,230,255,.6); }
+  .brand small { font:500 10px var(--mono); letter-spacing:.3em; color:var(--mute); }
+  .pill { display:flex; align-items:center; gap:8px; padding:6px 12px; border-radius:999px; border:1px solid var(--line);
+          background:var(--panel); font:500 11px var(--mono); letter-spacing:.12em; text-transform:uppercase; backdrop-filter:blur(10px); }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--mute); box-shadow:0 0 0 0 transparent; }
+  .pill.live .dot { background:var(--ok); box-shadow:0 0 10px var(--ok); animation:pulse 1.6s infinite; }
+  .pill.demo .dot { background:var(--gold); box-shadow:0 0 10px var(--gold); animation:pulse 1.6s infinite; }
+  .pill.connecting .dot { background:var(--hud); animation:blink .6s infinite alternate; }
+  @keyframes pulse { 50% { opacity:.45; } }
+  @keyframes blink { to { opacity:.2; } }
+
+  /* panels */
+  .panel { position:relative; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px;
+           backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+  .panel::before, .panel::after { content:""; position:absolute; width:14px; height:14px; border:1.5px solid var(--hud); opacity:.55; pointer-events:none; }
+  .panel::before { top:-1px; left:-1px; border-right:0; border-bottom:0; border-top-left-radius:16px; }
+  .panel::after  { bottom:-1px; right:-1px; border-left:0; border-top:0; border-bottom-right-radius:16px; }
+  .lab { display:flex; justify-content:space-between; align-items:center; margin:0 0 10px; font:500 10.5px var(--mono); letter-spacing:.18em; text-transform:uppercase; color:var(--mute); }
+  .lab b { color:var(--hud); font-weight:500; }
+  .note { font-size:12px; color:var(--mute); margin-top:8px; }
+
+  /* connection core */
+  .core { display:grid; grid-template-columns:96px 1fr; gap:14px; align-items:center; }
+  .ring { position:relative; width:96px; height:96px; }
+  .ring > svg { position:absolute; inset:0; }
+  .ring .spin { transform-origin:50% 50%; }
+  .core.connecting .ring .spin { animation:spin 1.2s linear infinite; }
+  .core.live .ring .spin, .core.demo .ring .spin { animation:spin 8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .ring .glyph { position:absolute; inset:0; display:grid; place-items:center; }
+  .core-title { font-size:17px; font-weight:500; margin:0 0 2px; }
+  #status { font-size:12.5px; color:var(--mute); margin:0 0 10px; min-height:19px; }
   #status b { color:var(--fg); }
-  .view { position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:10px; overflow:hidden; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  .btn { border:1px solid var(--line2); background:linear-gradient(180deg, rgba(95,230,255,.18), rgba(95,230,255,.06)); color:var(--hud2);
+         padding:9px 14px; border-radius:10px; font-weight:600; font-size:13px; letter-spacing:.02em; transition:background .2s, box-shadow .2s; }
+  .btn:hover { box-shadow:0 0 18px rgba(95,230,255,.25); }
+  .btn.ghost { background:transparent; color:var(--fg); border-color:var(--line); }
+  .btn:disabled { opacity:.4; cursor:default; box-shadow:none; }
+
+  /* telemetry */
+  .tele { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:12px; }
+  .tele div { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:7px 6px; text-align:center; }
+  .tele b { display:block; font:500 15px var(--mono); color:var(--hud2); font-variant-numeric:tabular-nums; }
+  .tele span { font:500 9px var(--mono); letter-spacing:.14em; color:var(--mute); text-transform:uppercase; }
+
+  /* viewfinder */
+  .view { position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:12px; overflow:hidden; border:1px solid var(--line); }
   .view img, .view video, .view canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-  .view .empty { position:absolute; inset:0; display:grid; place-items:center; color:var(--mute); font-size:13px; text-align:center; padding:20px; }
-  .lab { font-size:11px; text-transform:uppercase; letter-spacing:.12em; color:var(--mute); margin:0 0 6px; }
-  #oled { display:block; width:100%; max-width:256px; image-rendering:pixelated; background:#000; border-radius:6px; border:1px solid var(--line); }
-  #dets { font-size:13px; color:var(--mute); margin-top:6px; min-height:20px; }
-  input[type=text], input[type=password] { flex:1; min-width:0; background:#0c0b0a; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; }
-  #log { font-size:13px; max-height:200px; overflow:auto; display:flex; flex-direction:column; gap:4px; }
-  #log .you { color:var(--mute); } #log .halo { color:var(--fg); } #log .sys { color:var(--gold); font-size:12px; }
-  details summary { cursor:pointer; color:var(--mute); font-size:13px; }
-  .note { font-size:12px; color:var(--mute); margin-top:6px; }
-  #fps { font-variant-numeric:tabular-nums; }
+  .view .empty { position:absolute; inset:0; display:grid; place-items:center; color:var(--mute); font-size:13px; text-align:center; padding:24px;
+                 background:radial-gradient(circle at 50% 50%, rgba(95,230,255,.07), transparent 60%); }
+  .view .scan { position:absolute; left:0; right:0; height:40%; top:-40%; pointer-events:none;
+                background:linear-gradient(180deg, transparent, rgba(95,230,255,.10) 85%, rgba(95,230,255,.35)); animation:scan 3.2s linear infinite; }
+  @keyframes scan { to { top:100%; } }
+  .view .reticle { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; pointer-events:none; opacity:.55; }
+  .view .hudtxt { position:absolute; font:500 10px var(--mono); letter-spacing:.14em; color:var(--hud2); text-shadow:0 0 6px #000; pointer-events:none; }
+  .view .tl { top:10px; left:12px; } .view .tr { top:10px; right:12px; } .view .bl { bottom:10px; left:12px; }
+  .view .corner { position:absolute; width:22px; height:22px; border:2px solid var(--hud); opacity:.8; pointer-events:none; }
+  .view .c1 { top:8px; left:8px; border-right:0; border-bottom:0; } .view .c2 { top:8px; right:8px; border-left:0; border-bottom:0; }
+  .view .c3 { bottom:8px; left:8px; border-right:0; border-top:0; } .view .c4 { bottom:8px; right:8px; border-left:0; border-top:0; }
+  .view.alert { animation:alertFlash .9s 2; }
+  .view.idle .reticle, .view.idle .scan { display:none; }
+  @keyframes alertFlash { 50% { box-shadow:inset 0 0 0 3px var(--warn), 0 0 30px rgba(255,138,107,.5); } }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; min-height:28px; }
+  .chip { font:500 12px var(--mono); padding:4px 10px; border-radius:999px; border:1px solid var(--line2); color:var(--hud2); background:rgba(95,230,255,.07); }
+  .chip.warn { border-color:var(--warn); color:var(--warn); background:rgba(255,138,107,.08); }
+  .chip.muted { color:var(--mute); border-color:var(--line); background:transparent; }
+
+  /* glasses display mirror */
+  .lens { position:relative; display:flex; justify-content:center; padding:18px 10px; border-radius:40px 40px 70px 70px / 30px 30px 60px 60px;
+          background:radial-gradient(120% 90% at 50% 10%, rgba(95,230,255,.10), rgba(0,0,0,.6) 70%); border:1px solid var(--line2);
+          box-shadow:inset 0 0 40px rgba(95,230,255,.08); }
+  #oled { display:block; width:min(100%, 288px); image-rendering:pixelated; background:#000; border-radius:4px; filter:drop-shadow(0 0 8px rgba(127,240,255,.45)); }
+
+  /* ask */
+  .orbwrap { display:flex; flex-direction:column; align-items:center; gap:10px; padding:8px 0 4px; }
+  #talk { position:relative; width:132px; height:132px; border-radius:50%; border:1px solid var(--line2); color:var(--hud2);
+          background:radial-gradient(circle at 50% 40%, rgba(95,230,255,.28), rgba(95,230,255,.05) 62%, transparent 70%);
+          box-shadow:0 0 0 8px rgba(95,230,255,.04), 0 0 40px rgba(95,230,255,.18); touch-action:none; user-select:none; -webkit-user-select:none;
+          display:grid; place-items:center; font:600 12px var(--mono); letter-spacing:.14em; transition:transform .15s, box-shadow .2s; }
+  #talk.on { transform:scale(1.06); box-shadow:0 0 0 10px rgba(95,230,255,.08), 0 0 70px rgba(95,230,255,.45); }
+  #talk.on::after { content:""; position:absolute; inset:-14px; border-radius:50%; border:1px solid var(--hud); animation:ripple 1.2s infinite; }
+  @keyframes ripple { from { transform:scale(.9); opacity:.9; } to { transform:scale(1.25); opacity:0; } }
+  #voiceState { font:500 11.5px var(--mono); color:var(--mute); min-height:18px; text-align:center; }
+  .quick { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+  .quick::-webkit-scrollbar { display:none; }
+  .quick button { flex:none; border:1px solid var(--line); background:var(--panel2); border-radius:999px; padding:7px 12px; font-size:12.5px; color:var(--fg); }
+  .quick button:hover { border-color:var(--line2); color:var(--hud2); }
+  .askrow { display:flex; gap:8px; margin-top:10px; }
+  input[type=text], input[type=password] { flex:1; min-width:0; background:rgba(0,0,0,.45); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  #log { display:flex; flex-direction:column; gap:8px; max-height:46vh; overflow:auto; }
+  .msg { max-width:86%; padding:8px 12px; border-radius:14px; font-size:13.5px; }
+  .msg.you { align-self:flex-end; background:rgba(226,196,140,.12); border:1px solid rgba(226,196,140,.25); border-bottom-right-radius:4px; }
+  .msg.halo { align-self:flex-start; background:rgba(95,230,255,.08); border:1px solid var(--line2); border-bottom-left-radius:4px; }
+  .msg.sys { align-self:center; font:500 11px var(--mono); color:var(--warn); }
+  .msg time { display:block; font:500 9.5px var(--mono); color:var(--mute); margin-top:2px; }
+
+  /* watch */
+  .toggles { display:flex; flex-wrap:wrap; gap:6px; }
+  .toggles button { border:1px solid var(--line); background:transparent; color:var(--mute); padding:6px 11px; border-radius:999px; font:500 12px var(--mono); }
+  .toggles button[aria-pressed="true"] { color:#1b0e08; background:var(--warn); border-color:var(--warn); box-shadow:0 0 14px rgba(255,138,107,.35); }
+  .mem { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .mem li { display:grid; grid-template-columns:1fr auto auto; gap:10px; align-items:center; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--panel2); }
+  .mem .n { font-weight:500; text-transform:capitalize; }
+  .mem .c { font:500 12px var(--mono); color:var(--hud2); }
+  .mem .t { font:500 11px var(--mono); color:var(--mute); }
+  .bar { height:4px; background:rgba(95,230,255,.1); border-radius:99px; overflow:hidden; grid-column:1 / -1; }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg, var(--hud), var(--hud2)); }
+
+  /* settings */
+  .set { display:flex; flex-direction:column; gap:12px; }
+  .sw { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:2px 0; }
+  .sw span small { display:block; color:var(--mute); font-size:12px; }
+  .sw input[type=checkbox] { appearance:none; -webkit-appearance:none; width:44px; height:26px; flex:none; border-radius:99px; background:rgba(255,255,255,.1); border:1px solid var(--line); position:relative; cursor:pointer; transition:background .2s; }
+  .sw input[type=checkbox]::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:var(--mute); transition:left .2s, background .2s; }
+  .sw input[type=checkbox]:checked { background:rgba(95,230,255,.3); border-color:var(--hud); }
+  .sw input[type=checkbox]:checked::after { left:21px; background:var(--hud2); box-shadow:0 0 8px var(--hud); }
+  input[type=range] { width:100%; accent-color:var(--hud); }
+
+  /* tabs */
+  nav { position:fixed; left:0; right:0; bottom:0; height:calc(var(--tabh) + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom);
+        display:flex; justify-content:center; background:rgba(5,8,11,.86); border-top:1px solid var(--line); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); z-index:5; }
+  nav .in { display:grid; grid-template-columns:repeat(4, 1fr); width:100%; max-width:560px; }
+  nav button { background:none; border:0; color:var(--mute); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font:500 10px var(--mono); letter-spacing:.14em; text-transform:uppercase; position:relative; }
+  nav button svg { width:22px; height:22px; }
+  nav button[aria-selected="true"] { color:var(--hud2); }
+  nav button[aria-selected="true"]::before { content:""; position:absolute; top:0; left:30%; right:30%; height:2px; background:var(--hud); box-shadow:0 0 10px var(--hud); }
+  nav .badge { position:absolute; top:10px; left:calc(50% + 8px); min-width:16px; height:16px; padding:0 4px; border-radius:99px; background:var(--warn); color:#1b0e08; font:600 9.5px var(--mono); display:grid; place-items:center; }
+
+  /* toast */
+  #toast { position:fixed; left:50%; top:max(14px, env(safe-area-inset-top)); transform:translate(-50%, calc(-100% - 40px)); visibility:hidden; z-index:10;
+           background:rgba(20,10,6,.92); border:1px solid var(--warn); color:var(--fg); padding:10px 16px; border-radius:12px;
+           font-size:13.5px; box-shadow:0 10px 40px rgba(0,0,0,.5), 0 0 24px rgba(255,138,107,.3); transition:transform .35s cubic-bezier(.2,.9,.3,1.2), visibility .35s; max-width:90vw; }
+  #toast.show { transform:translate(-50%, 0); visibility:visible; }
+  #toast b { color:var(--warn); }
+
+  @media (min-width: 980px) {
+    .wrap { max-width:1080px; }
+    #view-live.active { display:grid; grid-template-columns:1.25fr 1fr; gap:12px; align-items:start; }
+    nav .in { max-width:1080px; }
+  }
+  .view-pane { display:none; } .view-pane.active { display:block; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
-<h1>HAL<span>O</span> Link</h1>
-<div class="sub">Connects your iPhone to the Stage 1 board. Open this page in the <b>Bluefy</b> browser.</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div class="wrap">
+  <header>
+    <div class="brand"><h1>HAL<span>O</span></h1><small>LINK</small></div>
+    <div class="pill" id="pill"><i class="dot"></i><span id="pillTxt">Offline</span></div>
+  </header>
 
-<div class="card">
-  <div class="row">
-    <button id="connect">Connect glasses</button>
-    <button id="demo" class="ghost">Test with phone camera</button>
-  </div>
-  <div id="status" class="note">Not connected.</div>
+  <!-- ============ LIVE ============ -->
+  <section class="view-pane active" id="view-live" role="tabpanel" aria-label="Live">
+    <div>
+      <div class="panel">
+        <div class="core" id="core">
+          <div class="ring" aria-hidden="true">
+            <svg viewBox="0 0 96 96">
+              <circle cx="48" cy="48" r="44" fill="none" stroke="rgba(95,230,255,.12)" stroke-width="2"/>
+              <g class="spin">
+                <circle cx="48" cy="48" r="44" fill="none" stroke="#5fe6ff" stroke-width="2" stroke-linecap="round" stroke-dasharray="60 216" />
+                <circle cx="48" cy="48" r="36" fill="none" stroke="rgba(95,230,255,.5)" stroke-width="1" stroke-dasharray="4 8" />
+              </g>
+            </svg>
+            <div class="glyph">
+              <svg width="46" height="22" viewBox="0 0 46 22" fill="none" stroke="#a6f4ff" stroke-width="1.6" stroke-linejoin="round">
+                <path d="M2 3h18v9a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6zM26 3h18v9a6 6 0 0 1-6 6h-6a6 6 0 0 1-6-6zM20 6h6"/>
+              </svg>
+            </div>
+          </div>
+          <div>
+            <p class="core-title" id="coreTitle">Glasses offline</p>
+            <p id="status">Open this page in <b>Bluefy</b> on your iPhone to connect.</p>
+            <div class="btns">
+              <button class="btn" id="connect">Connect glasses</button>
+              <button class="btn ghost" id="demo">Test with phone camera</button>
+            </div>
+          </div>
+        </div>
+        <div class="tele" aria-label="Live stats">
+          <div><b id="statFps">0.0</b><span>fps</span></div>
+          <div><b id="statKb">–</b><span>kb</span></div>
+          <div><b id="statLat">–</b><span>ms</span></div>
+          <div><b id="statObj">0</b><span>objects</span></div>
+          <div><b id="statUp">0:00</b><span>uptime</span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <p class="lab"><span>Vision feed</span><b id="fps"></b></p>
+        <div class="view idle" id="viewBox">
+          <img id="frame" alt="Latest camera frame" hidden>
+          <video id="video" playsinline muted hidden></video>
+          <canvas id="boxes"></canvas>
+          <div class="empty" id="empty">No feed yet.<br>Connect the glasses, or test with your phone camera.</div>
+          <div class="scan"></div>
+          <svg class="reticle" viewBox="0 0 46 46" fill="none" stroke="#a6f4ff" stroke-width="1.2"><circle cx="23" cy="23" r="9"/><path d="M23 0v10M23 36v10M0 23h10M36 23h10"/></svg>
+          <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+          <div class="hudtxt tl" id="hudMode">STANDBY</div>
+          <div class="hudtxt tr" id="hudClock">--:--:--</div>
+          <div class="hudtxt bl" id="hudSrc">SRC · NONE</div>
+        </div>
+        <div class="chips" id="dets" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <p class="lab"><span>Glasses display</span><b>mirror</b></p>
+        <div class="lens"><canvas id="oled" width="128" height="64" aria-label="Copy of the glasses display"></canvas></div>
+        <div class="note">Touch pad: <b>tap</b> = "What am I looking at?" · <b>hold and talk</b> = ask anything</div>
+      </div>
+      <div class="panel">
+        <p class="lab"><span>Send to display</span></p>
+        <div class="askrow" style="margin-top:0">
+          <input id="pushTxt" type="text" placeholder="Show a note on the glasses..." autocomplete="off">
+          <button class="btn" id="pushBtn">Send</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ASK ============ -->
+  <section class="view-pane" id="view-ask" role="tabpanel" aria-label="Ask">
+    <div class="panel">
+      <div class="orbwrap">
+        <button id="talk" aria-label="Hold to talk using the phone mic">HOLD<br>TO TALK</button>
+        <div id="voiceState"></div>
+      </div>
+      <div class="quick" id="quick" aria-label="Quick questions"></div>
+      <div class="askrow">
+        <input id="q" type="text" placeholder="Type a question..." autocomplete="off">
+        <button class="btn" id="ask">Ask</button>
+      </div>
+    </div>
+    <div class="panel">
+      <p class="lab"><span>Conversation</span><button class="btn ghost" id="clearLog" style="padding:4px 10px;font-size:11px">Clear</button></p>
+      <div id="log"><div class="msg sys" id="logEmpty">No questions yet</div></div>
+    </div>
+  </section>
+
+  <!-- ============ WATCH ============ -->
+  <section class="view-pane" id="view-watch" role="tabpanel" aria-label="Watch">
+    <div class="panel">
+      <p class="lab"><span>Alert me when I see</span><b id="watchCount">0 on</b></p>
+      <div class="toggles" id="watch"></div>
+      <div class="note">When something on this list comes into view, HALO flashes the display, shows it on the glasses and plays a short chime.</div>
+    </div>
+    <div class="panel">
+      <p class="lab"><span>Seen this session</span><button class="btn ghost" id="clearMem" style="padding:4px 10px;font-size:11px">Clear</button></p>
+      <ul class="mem" id="mem"><li style="grid-template-columns:1fr"><span class="t">Nothing seen yet</span></li></ul>
+      <div class="note">Kept only while this page is open. Nothing is saved or uploaded.</div>
+    </div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section class="view-pane" id="view-set" role="tabpanel" aria-label="Settings">
+    <div class="panel set">
+      <p class="lab" style="margin:0"><span>Claude</span></p>
+      <input id="key" type="password" placeholder="Claude API key (stays on this phone)" autocomplete="off">
+      <input id="model" type="text" placeholder="Model">
+    </div>
+    <div class="panel set">
+      <p class="lab" style="margin:0"><span>Voice</span></p>
+      <label class="sw"><span>Speak answers on the glasses<small>Volume is capped for privacy</small></span><input id="speakGlasses" type="checkbox"></label>
+      <label class="sw"><span>Speak answers on the phone</span><input id="speak" type="checkbox"></label>
+      <label class="sw"><span>Alert chime<small>For watch-list alerts</small></span><input id="chime" type="checkbox"></label>
+      <button class="btn ghost" id="preload">Download voice model (~40 MB, once)</button>
+      <div class="note" style="margin:0">Speech is turned into text on this phone. Your voice is not uploaded.</div>
+    </div>
+    <div class="panel set">
+      <p class="lab" style="margin:0"><span>Vision</span><b id="thrVal">50%</b></p>
+      <label for="thr" style="font-size:13px">Detection confidence</label>
+      <input id="thr" type="range" min="30" max="90" step="5" value="50">
+      <label class="sw"><span>Small display<small>0.49" 64×32 OLED</small></span><input id="small" type="checkbox"></label>
+    </div>
+    <div class="panel">
+      <p class="lab"><span>Privacy</span></p>
+      <div class="note" style="margin:0">Frames are analysed in memory and discarded. Nothing is recorded. Only your question and a list of detected objects are sent to Claude.</div>
+    </div>
+  </section>
 </div>
 
-<div class="card">
-  <p class="lab">What the camera sees <span id="fps"></span></p>
-  <div class="view">
-    <img id="frame" alt="Latest camera frame" hidden>
-    <video id="video" playsinline muted hidden></video>
-    <canvas id="boxes"></canvas>
-    <div class="empty" id="empty">Connect the glasses, or test with your phone camera.</div>
-  </div>
-  <div id="dets"></div>
-</div>
-
-<div class="card">
-  <p class="lab">Glasses display (live copy)</p>
-  <canvas id="oled" width="128" height="64" aria-label="Copy of the glasses display"></canvas>
-  <div class="note">Touch pad: <b>tap</b> = "What am I looking at?" · <b>hold and talk</b> = ask anything (Stage 1b)</div>
-</div>
-
-<div class="card">
-  <p class="lab">Ask HALO</p>
-  <div class="row">
-    <input id="q" type="text" placeholder="Type a question..." autocomplete="off">
-    <button id="ask">Ask</button>
-  </div>
-  <div class="row" style="margin-top:8px">
-    <button id="talk" class="ghost">Hold to talk (phone mic)</button>
-    <span id="voiceState" class="note" style="margin:0"></span>
-  </div>
-  <div id="log" style="margin-top:8px"></div>
-</div>
-
-<details class="card">
-  <summary>Settings</summary>
-  <div class="row" style="margin-top:10px">
-    <input id="key" type="password" placeholder="Claude API key (stays on this phone)" autocomplete="off">
-  </div>
-  <div class="row" style="margin-top:8px">
-    <input id="model" type="text" placeholder="Model">
-  </div>
-  <div class="row" style="margin-top:8px">
-    <label><input id="speakGlasses" type="checkbox"> Speak answers on the glasses (volume capped)</label>
-  </div>
-  <div class="row" style="margin-top:8px">
-    <label><input id="speak" type="checkbox"> Speak answers on the phone</label>
-  </div>
-  <div class="row" style="margin-top:8px">
-    <label><input id="small" type="checkbox"> Small display (0.49", 64×32)</label>
-  </div>
-  <div class="row" style="margin-top:8px">
-    <button id="preload" class="ghost">Download voice model (~40 MB, once)</button>
-  </div>
-  <div class="note">Speech is turned into text on this phone. Your voice is not uploaded.</div>
-  <div class="note">Frames are processed in memory and discarded. Nothing is recorded or uploaded; only your question and a list of detected objects go to Claude.</div>
-</details>
+<nav><div class="in" role="tablist">
+  <button role="tab" aria-selected="true" data-v="live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Live</button>
+  <button role="tab" aria-selected="false" data-v="ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>Ask</button>
+  <button role="tab" aria-selected="false" data-v="watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0"/></svg>Watch<span class="badge" id="alertBadge" hidden>0</span></button>
+  <button role="tab" aria-selected="false" data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+</div></nav>
 
 <script>
 // ---------- must match the firmware ----------
@@ -116,22 +344,63 @@ const SAY   = '7a1f0007-3c2b-4d8e-9a10-48414c4f0000';   // Stage 1b
 const $ = id => document.getElementById(id);
 const store = { get:k => { try { return localStorage.getItem(k); } catch { return null; } },
                 set:(k,v) => { try { localStorage.setItem(k, v); } catch {} } };
+
+// ---------- tabs ----------
+const tabs = [...document.querySelectorAll('nav button')];
+function openTab(v) {
+  tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
+  document.querySelectorAll('.view-pane').forEach(p => p.classList.toggle('active', p.id === 'view-' + v));
+  if (v === 'watch') { unseenAlerts = 0; updateBadge(); }
+  if (v === 'live') { drawBoxes(currentSrc(), lastDets); show(shown); }
+}
+tabs.forEach(b => b.onclick = () => openTab(b.dataset.v));
+
+// ---------- settings ----------
 $('key').value = store.get('halo_key') || '';
 $('model').value = store.get('halo_model') || 'claude-haiku-5-5';
 $('speak').checked = store.get('halo_link_speak') === '1';
 $('speakGlasses').checked = store.get('halo_link_speak_glasses') !== '0';
-$('speakGlasses').onchange = e => store.set('halo_link_speak_glasses', e.target.checked ? '1' : '0');
+$('chime').checked = store.get('halo_link_chime') !== '0';
 $('small').checked = store.get('halo_link_small') === '1';
+$('thr').value = store.get('halo_link_thr') || 50; $('thrVal').textContent = $('thr').value + '%';
 $('key').onchange = e => store.set('halo_key', e.target.value.trim());
 $('model').onchange = e => store.set('halo_model', e.target.value.trim());
 $('speak').onchange = e => store.set('halo_link_speak', e.target.checked ? '1' : '0');
+$('speakGlasses').onchange = e => store.set('halo_link_speak_glasses', e.target.checked ? '1' : '0');
+$('chime').onchange = e => store.set('halo_link_chime', e.target.checked ? '1' : '0');
 $('small').onchange = e => { store.set('halo_link_small', e.target.checked ? '1' : '0'); show(shown); };
+$('thr').oninput = e => { $('thrVal').textContent = e.target.value + '%'; store.set('halo_link_thr', e.target.value); };
+const threshold = () => +$('thr').value / 100;
 
+// ---------- connection state ----------
+let mode = 'offline', upStart = 0;
+function setMode(m, title) {
+  mode = m;
+  $('pill').className = 'pill ' + m;
+  $('pillTxt').textContent = { offline:'Offline', connecting:'Linking', live:'Live', demo:'Demo' }[m];
+  $('core').className = 'core ' + m;
+  $('coreTitle').textContent = title || { offline:'Glasses offline', connecting:'Linking...', live:'Glasses linked', demo:'Phone camera test' }[m];
+  $('hudMode').textContent = { offline:'STANDBY', connecting:'LINKING', live:'● LIVE', demo:'● DEMO' }[m];
+  $('hudSrc').textContent = { offline:'SRC · NONE', connecting:'SRC · BLE', live:'SRC · HALO / BLE', demo:'SRC · PHONE CAM' }[m];
+  if (m === 'live' || m === 'demo') upStart = upStart || Date.now(); else upStart = 0;
+  $('viewBox').classList.toggle('idle', !(m === 'live' || m === 'demo'));
+}
 function setStatus(html) { $('status').innerHTML = html; }
+setInterval(() => {
+  $('hudClock').textContent = new Date().toLocaleTimeString([], { hour12:false });
+  const s = upStart ? Math.floor((Date.now() - upStart) / 1000) : 0;
+  $('statUp').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (memory.size) renderMemory();
+}, 1000);
+
+// ---------- conversation log ----------
 function log(cls, text) {
-  const d = document.createElement('div'); d.className = cls; d.textContent = (cls === 'you' ? 'You: ' : '') + text;
+  $('logEmpty')?.remove();
+  const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
+  if (cls !== 'sys') { const t = document.createElement('time'); t.textContent = new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }); d.appendChild(t); }
   $('log').prepend(d);
 }
+$('clearLog').onclick = () => { $('log').innerHTML = '<div class="msg sys" id="logEmpty">No questions yet</div>'; history.length = 0; };
 
 // ---------- detection ----------
 let model = null, lastDets = [];
@@ -141,23 +410,115 @@ async function loadModel() {
   model = await cocoSsd.load({ base:'lite_mobilenet_v2' });
   return model;
 }
+const currentSrc = () => mode === 'demo' ? $('video') : $('frame');
 function drawBoxes(src, dets) {
   const c = $('boxes'), w = c.clientWidth, h = c.clientHeight;
+  if (!w || !src) return;
   c.width = w * devicePixelRatio; c.height = h * devicePixelRatio;
   const g = c.getContext('2d'); g.scale(devicePixelRatio, devicePixelRatio); g.clearRect(0, 0, w, h);
   const sw = src.naturalWidth || src.videoWidth, sh = src.naturalHeight || src.videoHeight;
   if (!sw) return;
   const s = Math.max(w / sw, h / sh), ox = (w - sw * s) / 2, oy = (h - sh * s) / 2;   // object-fit: cover
-  g.strokeStyle = g.fillStyle = '#7ff0ff'; g.lineWidth = 2; g.font = '600 12px system-ui';
+  g.lineWidth = 2; g.font = '500 11px "JetBrains Mono", monospace'; g.shadowBlur = 8;
   dets.forEach(d => {
+    const watched = watchSet.has(d.class), col = watched ? '#ff8a6b' : '#7ff0ff';
+    g.strokeStyle = g.fillStyle = g.shadowColor = col;
     const [x, y, bw, bh] = d.bbox.map((v, i) => v * s + (i === 0 ? ox : i === 1 ? oy : 0));
-    const k = Math.min(14, bw / 3, bh / 3);
+    const k = Math.min(16, bw / 3, bh / 3);
     [[x,y,1,1],[x+bw,y,-1,1],[x,y+bh,1,-1],[x+bw,y+bh,-1,-1]].forEach(([px,py,sx,sy]) => {
       g.beginPath(); g.moveTo(px, py + k*sy); g.lineTo(px, py); g.lineTo(px + k*sx, py); g.stroke(); });
-    g.fillText(`${d.class} ${Math.round(d.score * 100)}%`, x + 2, Math.max(12, y - 4));
+    const label = `${d.class.toUpperCase()} ${Math.round(d.score * 100)}`;
+    const tw = g.measureText(label).width + 10, ly = Math.max(2, y - 18);
+    g.shadowBlur = 0; g.globalAlpha = .75; g.fillStyle = '#031014'; g.fillRect(x, ly, tw, 15); g.globalAlpha = 1;
+    g.fillStyle = col; g.fillText(label, x + 5, ly + 11); g.shadowBlur = 8;
   });
 }
 const summary = () => lastDets.length ? lastDets.map(d => `${d.class} (${Math.round(d.score*100)}%)`).join(', ') : 'nothing recognized';
+function renderDetChips() {
+  const el = $('dets'); el.innerHTML = '';
+  if (!lastDets.length) { const c = document.createElement('span'); c.className = 'chip muted'; c.textContent = mode === 'offline' ? 'no feed' : 'scanning...'; el.appendChild(c); return; }
+  lastDets.forEach(d => { const c = document.createElement('span'); c.className = 'chip' + (watchSet.has(d.class) ? ' warn' : ''); c.textContent = `${d.class} ${Math.round(d.score*100)}%`; el.appendChild(c); });
+}
+function processDetections(src, dets) {
+  lastDets = dets.filter(d => d.score >= threshold());
+  drawBoxes(src, lastDets);
+  renderDetChips();
+  $('statObj').textContent = lastDets.length;
+  remember(lastDets);
+  checkWatch(lastDets);
+  showDetections();
+}
+
+// ---------- memory: what was seen this session ----------
+const memory = new Map();   // class -> { count, first, last }
+function remember(dets) {
+  const now = Date.now();
+  new Set(dets.map(d => d.class)).forEach(c => {
+    const m = memory.get(c);
+    if (!m) memory.set(c, { count:1, first:now, last:now });
+    else { if (now - m.last > 10000) m.count++; m.last = now; }
+  });
+}
+const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 5 ? 'now' : s < 60 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : Math.round(s / 3600) + 'h ago'; };
+function renderMemory() {
+  const el = $('mem');
+  if (!memory.size) { el.innerHTML = '<li style="grid-template-columns:1fr"><span class="t">Nothing seen yet</span></li>'; return; }
+  const rows = [...memory.entries()].sort((a, b) => b[1].last - a[1].last), max = Math.max(...rows.map(r => r[1].count));
+  el.innerHTML = '';
+  rows.forEach(([c, m]) => {
+    const li = document.createElement('li');
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = c;
+    const k = document.createElement('span'); k.className = 'c'; k.textContent = '×' + m.count;
+    const t = document.createElement('span'); t.className = 't'; t.textContent = ago(m.last);
+    const bar = document.createElement('div'); bar.className = 'bar'; const i = document.createElement('i'); i.style.width = (m.count / max * 100) + '%'; bar.appendChild(i);
+    li.append(n, k, t, bar); el.appendChild(li);
+  });
+}
+$('clearMem').onclick = () => { memory.clear(); renderMemory(); };
+
+// ---------- watch list ----------
+const WATCHABLE = ['person','bicycle','car','motorcycle','bus','truck','dog','cat','traffic light','stop sign','backpack','handbag','cell phone','laptop','cup','bottle','book','keys'];
+const watchSet = new Set(JSON.parse(store.get('halo_link_watch') || '[]'));
+let unseenAlerts = 0;
+const lastAlert = new Map();
+WATCHABLE.filter(c => c !== 'keys').forEach(c => {
+  const b = document.createElement('button'); b.textContent = c; b.setAttribute('aria-pressed', watchSet.has(c));
+  b.onclick = () => { watchSet.has(c) ? watchSet.delete(c) : watchSet.add(c); b.setAttribute('aria-pressed', watchSet.has(c)); store.set('halo_link_watch', JSON.stringify([...watchSet])); updateWatchCount(); };
+  $('watch').appendChild(b);
+});
+function updateWatchCount() { $('watchCount').textContent = watchSet.size + ' on'; }
+updateWatchCount();
+function updateBadge() { $('alertBadge').hidden = !unseenAlerts; $('alertBadge').textContent = unseenAlerts; }
+function checkWatch(dets) {
+  const now = Date.now();
+  dets.forEach(d => {
+    if (!watchSet.has(d.class)) return;
+    if (now - (lastAlert.get(d.class) || 0) < 20000) { lastAlert.set(d.class, now); return; }   // only alert again after 20 s out of view
+    lastAlert.set(d.class, now);
+    alertFor(d.class);
+  });
+}
+let audioCtx = null;
+function chime() {
+  if (!$('chime').checked) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    [880, 1320].forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * .12;
+      o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.18, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .25);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + .3);
+    });
+  } catch {}
+}
+let toastTimer = null;
+function toast(html) { const t = $('toast'); t.innerHTML = html; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200); }
+function alertFor(cls) {
+  const v = $('viewBox'); v.classList.remove('alert'); void v.offsetWidth; v.classList.add('alert');
+  toast(`<b>Watch:</b> ${cls} in view`);
+  chime(); navigator.vibrate?.(80);
+  if (!document.querySelector('[data-v="watch"]').matches('[aria-selected="true"]')) { unseenAlerts++; updateBadge(); }
+  lastAnswer = '! ' + cls; answerUntil = Date.now() + 4000; show('! ' + cls.toUpperCase() + '\nin view');
+}
 
 // ---------- glasses display ----------
 let shown = '', answerUntil = 0, lastAnswer = '';
@@ -203,17 +564,21 @@ function showDetections() {
 function showAnswer(text) {
   lastAnswer = text; answerUntil = Date.now() + 9000; show(text);
   if (chSay && $('speakGlasses').checked && text !== 'Thinking...') chSay.writeValueWithResponse(new TextEncoder().encode(ascii(text).slice(0, 180))).catch(() => {});
-  if ($('speak').checked && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); }
+  if ($('speak').checked && text !== 'Thinking...' && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); }
 }
+$('pushBtn').onclick = () => { const t = $('pushTxt').value.trim(); if (!t) return; lastAnswer = t; answerUntil = Date.now() + 15000; show(t); $('pushTxt').value = ''; };
+$('pushTxt').onkeydown = e => { if (e.key === 'Enter') $('pushBtn').click(); };
 
 // ---------- Claude ----------
 const history = [];
 async function ask(q) {
   q = q.trim(); if (!q) return;
   log('you', q);
+  if (/^repeat( (that|the last answer))?$/i.test(q)) { if (lastAnswer) { log('halo', lastAnswer); showAnswer(lastAnswer); } return; }
   const key = $('key').value.trim();
   if (!key) { const t = `I see ${summary()}. Add a Claude API key in Settings for full answers.`; log('halo', t); showAnswer(t); return; }
   showAnswer('Thinking...');
+  const seen = [...memory.entries()].map(([c, m]) => `${c} (last seen ${ago(m.last)})`).join(', ') || 'nothing yet';
   history.push({ role:'user', content:q });
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -222,7 +587,7 @@ async function ask(q) {
                 'anthropic-dangerous-direct-browser-access':'true' },
       body: JSON.stringify({
         model: $('model').value.trim() || 'claude-haiku-5-5', max_tokens: 120,
-        system: `You are HALO, an assistant on a pair of smart glasses with a tiny monochrome display. Answer in one short sentence, under 110 characters, plain text, no markdown or emoji. Current time: ${new Date().toString()}. The camera currently detects: ${summary()}.`,
+        system: `You are HALO, an assistant on a pair of smart glasses with a tiny monochrome display. Answer in one short sentence, under 110 characters, plain text, no markdown or emoji. Current time: ${new Date().toString()}. The camera currently detects: ${summary()}. Seen earlier this session: ${seen}.`,
         messages: history.slice(-8)
       })
     });
@@ -239,30 +604,36 @@ async function ask(q) {
 }
 $('ask').onclick = () => { ask($('q').value); $('q').value = ''; };
 $('q').onkeydown = e => { if (e.key === 'Enter') $('ask').click(); };
+const QUICK = ['What am I looking at?', 'Describe the scene', 'What did I see earlier?', 'What time is it?', 'How many people are here?', 'Repeat'];
+QUICK.forEach(t => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => ask(t); $('quick').appendChild(b); });
 
-// ---------- frame rate ----------
+// ---------- stats ----------
 let frames = [];
-function tickFps() { const now = performance.now(); frames.push(now); frames = frames.filter(t => now - t < 3000); $('fps').textContent = `· ${(frames.length / 3).toFixed(1)} fps`; }
+function tickFps() {
+  const now = performance.now(); frames.push(now); frames = frames.filter(t => now - t < 3000);
+  const f = (frames.length / 3).toFixed(1); $('fps').textContent = f + ' fps'; $('statFps').textContent = f;
+}
 
 // ---------- glasses over Bluetooth ----------
 let chSay = null;
-let device = null, chCtrl = null, chText = null, expect = 0, got = 0, buf = null, frameTimer = null;
+let device = null, chCtrl = null, chText = null, expect = 0, got = 0, buf = null, frameTimer = null, reqAt = 0;
 function requestFrame() {
   if (!chCtrl) return;
   clearTimeout(frameTimer);
   frameTimer = setTimeout(requestFrame, 3000);            // retry if a frame gets lost
+  reqAt = performance.now();
   chCtrl.writeValueWithResponse(new Uint8Array([70])).catch(() => {});   // 'F'
 }
 async function onFrame(jpeg) {
   clearTimeout(frameTimer);
+  $('statKb').textContent = (jpeg.length / 1024).toFixed(1);
   const img = $('frame'), url = URL.createObjectURL(new Blob([jpeg], { type:'image/jpeg' }));
   img.onload = async () => {
     URL.revokeObjectURL(url);               // the frame is dropped as soon as it has been analysed
     img.hidden = false; $('empty').hidden = true; tickFps();
-    try { lastDets = (await model.detect(img)).filter(d => d.score > .5); } catch { lastDets = []; }
-    drawBoxes(img, lastDets);
-    $('dets').textContent = lastDets.length ? 'Sees: ' + summary() : 'Nothing recognized yet';
-    showDetections();
+    let dets = []; try { dets = await model.detect(img); } catch {}
+    processDetections(img, dets);
+    if (reqAt) $('statLat').textContent = Math.round(performance.now() - reqAt);
     requestFrame();
   };
   img.onerror = () => { URL.revokeObjectURL(url); requestFrame(); };
@@ -293,11 +664,13 @@ $('connect').onclick = async () => {
   try {
     await loadModel();
     stopDemo();
+    setMode('connecting');
     setStatus('Choose <b>HALO</b> from the list...');
     device = await navigator.bluetooth.requestDevice({ filters:[{ services:[SVC] }] });
     device.addEventListener('gattserverdisconnected', () => {
       chCtrl = chText = chSay = null; clearTimeout(frameTimer); expect = 0;
-      setStatus('Disconnected. Tap <b>Connect glasses</b> to reconnect.'); $('connect').disabled = false;
+      setMode('offline', 'Link lost'); setStatus('Disconnected. Tap <b>Connect glasses</b> to reconnect.'); $('connect').disabled = false;
+      renderDetChips();
     });
     setStatus('Connecting...');
     const server = await device.gatt.connect();
@@ -310,17 +683,20 @@ $('connect').onclick = async () => {
     chEvent.addEventListener('characteristicvaluechanged', onEvent);
     await chFrame.startNotifications();
     await chEvent.startNotifications();
+    let voice = false;
     try {                                                  // Stage 1b: voice + speaker (skipped on Stage 1 firmware)
       const chAudio = await svc.getCharacteristic(AUDIO);
       chAudio.addEventListener('characteristicvaluechanged', onAudioData);
       await chAudio.startNotifications();
-      chSay = await svc.getCharacteristic(SAY);
+      chSay = await svc.getCharacteristic(SAY); voice = true;
     } catch { chSay = null; }
-    setStatus('<b>Connected</b> to ' + (device.name || 'HALO') + '.');
+    setMode('live');
+    setStatus(`<b>${device.name || 'HALO'}</b> · camera, display, touch${voice ? ', voice, speaker' : ''}`);
     $('connect').disabled = true;
     show('HALO\nconnected');
     requestFrame();
   } catch (e) {
+    setMode('offline');
     setStatus('Could not connect: ' + e.message);
   }
 };
@@ -331,10 +707,10 @@ async function demoLoop() {
   const v = $('video');
   if (!demoRunning) return;
   if (v.readyState >= 2) {
-    try { lastDets = (await model.detect(v)).filter(d => d.score > .5); } catch { lastDets = []; }
-    drawBoxes(v, lastDets); tickFps();
-    $('dets').textContent = lastDets.length ? 'Sees: ' + summary() : 'Nothing recognized yet';
-    showDetections();
+    const t0 = performance.now();
+    let dets = []; try { dets = await model.detect(v); } catch {}
+    processDetections(v, dets); tickFps();
+    $('statLat').textContent = Math.round(performance.now() - t0);
   }
   setTimeout(demoLoop, 400);     // roughly the frame rate the glasses will manage over Bluetooth
 }
@@ -342,16 +718,18 @@ function stopDemo() {
   demoRunning = false;
   if (demoStream) { demoStream.getTracks().forEach(t => t.stop()); demoStream = null; }
   $('video').hidden = true; $('demo').textContent = 'Test with phone camera';
+  if (mode === 'demo') { setMode('offline'); setStatus('Test stopped.'); }
 }
 $('demo').onclick = async () => {
-  if (demoRunning) { stopDemo(); $('empty').hidden = false; return; }
+  if (demoRunning) { stopDemo(); $('empty').hidden = false; $('boxes').getContext('2d').clearRect(0, 0, 9999, 9999); lastDets = []; renderDetChips(); return; }
   try {
     await loadModel();
     demoStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' }, audio:false });
     const v = $('video'); v.srcObject = demoStream; await v.play();
     v.hidden = false; $('frame').hidden = true; $('empty').hidden = true;
     demoRunning = true; $('demo').textContent = 'Stop test';
-    setStatus('Testing with the phone camera. The display box shows what the glasses would show.');
+    setMode('demo'); $('statKb').textContent = '–';
+    setStatus('Using your phone camera. The display mirror shows what the glasses would show.');
     demoLoop();
   } catch (e) { setStatus('Camera not available: ' + e.message); }
 };
@@ -362,11 +740,12 @@ function loadAsr() {
   if (asr) return Promise.resolve(asr);
   if (!asrLoading) asrLoading = (async () => {
     $('voiceState').textContent = 'Downloading voice model (first time only)...';
+    $('preload').textContent = 'Downloading voice model...';
     const { pipeline } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2');
     asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en');
-    $('voiceState').textContent = 'Voice ready.';
+    $('voiceState').textContent = 'Voice ready.'; $('preload').textContent = 'Voice model ready ✓'; $('preload').disabled = true;
     return asr;
-  })().catch(e => { asrLoading = null; $('voiceState').textContent = 'Voice model failed: ' + e.message; throw e; });
+  })().catch(e => { asrLoading = null; $('voiceState').textContent = 'Voice model failed: ' + e.message; $('preload').textContent = 'Retry voice model download'; throw e; });
   return asrLoading;
 }
 $('preload').onclick = () => loadAsr().catch(() => {});
@@ -374,8 +753,8 @@ $('preload').onclick = () => loadAsr().catch(() => {});
 async function transcribe(samples16k) {
   if (samples16k.length < 16000 * .3) { $('voiceState').textContent = 'Too short. Hold and talk.'; return ''; }
   $('voiceState').textContent = 'Turning speech into text...';
-  const model = await loadAsr();
-  const out = await model(samples16k);
+  const m = await loadAsr();
+  const out = await m(samples16k);
   const text = (out.text || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
   $('voiceState').textContent = text ? '' : 'Didn\'t catch that.';
   return text;
@@ -411,7 +790,7 @@ function finishGlassesVoice() {
   handleSpeech(s16);
 }
 
-// phone mic: test voice without the glasses (hold the button)
+// phone mic: hold the orb to talk
 let micCtx = null, micStream = null, micNode = null, micChunks = [];
 async function startPhoneMic() {
   try {
@@ -440,8 +819,11 @@ function stopPhoneMic() {
   handleSpeech(s16);
 }
 const talk = $('talk');
-talk.addEventListener('pointerdown', e => { e.preventDefault(); talk.setPointerCapture(e.pointerId); talk.textContent = 'Listening... release to send'; startPhoneMic(); });
-['pointerup', 'pointercancel'].forEach(ev => talk.addEventListener(ev, () => { talk.textContent = 'Hold to talk (phone mic)'; stopPhoneMic(); }));
+talk.addEventListener('pointerdown', e => { e.preventDefault(); talk.setPointerCapture(e.pointerId); talk.classList.add('on'); talk.innerHTML = 'LISTENING'; startPhoneMic(); });
+['pointerup', 'pointercancel'].forEach(ev => talk.addEventListener(ev, () => { if (!talk.classList.contains('on')) return; talk.classList.remove('on'); talk.innerHTML = 'HOLD<br>TO TALK'; stopPhoneMic(); }));
+
+setMode('offline');
+renderDetChips();
 show('HALO\nready');
 </script>
 </body>

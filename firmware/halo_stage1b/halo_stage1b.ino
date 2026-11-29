@@ -12,8 +12,9 @@
   - Hold: talk (release to send)
 
   Arduino IDE setup
-  - Board package "esp32" by Espressif (3.x), board "XIAO_ESP32S3", Tools > PSRAM: "OPI PSRAM"
-  - Libraries: "U8g2" (olikraus), "ESP8266Audio" and "ESP8266SAM" (both by Earle F. Philhower)
+  - Board package "esp32" by Espressif (4.x), board "XIAO_ESP32S3", Tools > PSRAM: "OPI PSRAM"
+  - Libraries: "U8g2" (olikraus) and "ESP8266Audio" (Earle F. Philhower) from the Library Manager,
+    plus ESP8266SAM as a ZIP from https://github.com/earlephilhower/ESP8266SAM (see BUILD_STAGE1.md)
 
   Wiring (Stage 1 + amp)
   - OLED   SDA -> D4, SCL -> D5, VCC -> 3V3, GND -> GND
@@ -27,10 +28,7 @@
 #include <U8g2lib.h>
 #include "esp_camera.h"
 #include <ESP_I2S.h>
-#include <BLEDevice.h>
-#include <BLEServer.h>
-#include <BLEUtils.h>
-#include <BLE2902.h>
+#include <BLE.h>          // the Bluetooth library built into esp32 core 4.x
 #include <AudioOutput.h>
 #include <ESP8266SAM.h>
 
@@ -54,15 +52,15 @@ const int MIC_GAIN = 4;
 const uint32_t MAX_TALK_MS = 8000;
 
 // ---------- Bluetooth: must match link.html ----------
-#define SVC_UUID   "7a1f0001-3c2b-4d8e-9a10-48414c4f0000"
-#define FRAME_UUID "7a1f0002-3c2b-4d8e-9a10-48414c4f0000"   // notify: JPEG frames
-#define CTRL_UUID  "7a1f0003-3c2b-4d8e-9a10-48414c4f0000"   // write: 'F' = send one frame
-#define TEXT_UUID  "7a1f0004-3c2b-4d8e-9a10-48414c4f0000"   // write: text to show
-#define EVENT_UUID "7a1f0005-3c2b-4d8e-9a10-48414c4f0000"   // notify: 'T' tap, 'D' talk start, 'U' talk end
-#define AUDIO_UUID "7a1f0006-3c2b-4d8e-9a10-48414c4f0000"   // notify: 'A' start, mu-law audio, 'E' end
-#define SAY_UUID   "7a1f0007-3c2b-4d8e-9a10-48414c4f0000"   // write: text to speak
+static const BLEUUID SVC_UUID  ("7a1f0001-3c2b-4d8e-9a10-48414c4f0000");
+static const BLEUUID FRAME_UUID("7a1f0002-3c2b-4d8e-9a10-48414c4f0000");   // notify: JPEG frames
+static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // write: 'F' = send one frame
+static const BLEUUID TEXT_UUID ("7a1f0004-3c2b-4d8e-9a10-48414c4f0000");   // write: text to show
+static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'D' talk start, 'U' talk end
+static const BLEUUID AUDIO_UUID("7a1f0006-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'A' start, mu-law audio, 'E' end
+static const BLEUUID SAY_UUID  ("7a1f0007-3c2b-4d8e-9a10-48414c4f0000");   // write: text to speak
 
-BLECharacteristic *frameChar, *eventChar, *audioChar;
+BLECharacteristic frameChar, eventChar, audioChar, ctrlChar, textChar, sayChar;
 volatile bool connected = false, frameWanted = false, textChanged = false, sayWanted = false;
 volatile uint16_t mtu = 23;
 String shownText = "HALO\nwaiting for\nphone...", sayText;
@@ -137,41 +135,24 @@ void drawText(const String &s) {
   oled.sendBuffer();
 }
 
-// ---------- Bluetooth callbacks ----------
-class ServerCB : public BLEServerCallbacks {
-  void onConnect(BLEServer *s) override { connected = true; shownText = "HALO\nconnected"; textChanged = true; }
-  void onDisconnect(BLEServer *s) override {
-    connected = false; frameWanted = false; mtu = 23;
-    shownText = "HALO\nwaiting for\nphone..."; textChanged = true;
-    BLEDevice::startAdvertising();
-  }
-  void onMtuChanged(BLEServer *s, esp_ble_gatts_cb_param_t *p) override { mtu = p->mtu.mtu; }
-};
-class CtrlCB : public BLECharacteristicCallbacks {
-  void onWrite(BLECharacteristic *c) override { String v = c->getValue(); if (v.length() && v[0] == 'F') frameWanted = true; }
-};
-class TextCB : public BLECharacteristicCallbacks {
-  void onWrite(BLECharacteristic *c) override { shownText = c->getValue(); textChanged = true; }
-};
-class SayCB : public BLECharacteristicCallbacks {
-  void onWrite(BLECharacteristic *c) override { sayText = c->getValue(); sayWanted = true; }
-};
-
-void notifyByte(BLECharacteristic *ch, uint8_t b) { ch->setValue(&b, 1); ch->notify(); }
-
+// ---------- Bluetooth helpers ----------
+// retry a notification briefly if the Bluetooth send queue is full
+bool sendNotify(BLECharacteristic &ch, const uint8_t *data, size_t len) {
+  for (int i = 0; i < 60 && connected; i++) { if (ch.notify(data, len)) return true; delay(3); }
+  return false;
+}
+void notifyByte(BLECharacteristic &ch, uint8_t b) { sendNotify(ch, &b, 1); }
 // ---------- send one camera frame ----------
 void sendFrame() {
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) return;
   uint32_t len = fb->len;
   uint8_t head[5] = { 'S', (uint8_t)len, (uint8_t)(len >> 8), (uint8_t)(len >> 16), (uint8_t)(len >> 24) };
-  frameChar->setValue(head, 5); frameChar->notify();
+  sendNotify(frameChar, head, 5);
   size_t chunk = mtu > 23 ? min<size_t>(mtu - 3, 509) : 180;
   for (size_t off = 0; off < len && connected; off += chunk) {
     size_t n = min(chunk, (size_t)(len - off));
-    frameChar->setValue(fb->buf + off, n);
-    frameChar->notify();
-    delay(4);
+    if (!sendNotify(frameChar, fb->buf + off, n)) break;
   }
   esp_camera_fb_return(fb);             // frame is freed right away, nothing is kept
 }
@@ -208,7 +189,7 @@ void recordWhileHeld() {
     for (int off = 0; off < m; off += chunk) {
       int n = min((int)chunk, m - off);
       if (n < 2) break;                              // 1-byte packets are reserved for markers
-      audioChar->setValue(out + off, n); audioChar->notify();
+      sendNotify(audioChar, out + off, n);
     }
   }
   notifyByte(audioChar, 'E');
@@ -231,26 +212,33 @@ void setup() {
   spk.setPins(AMP_BCLK, AMP_LRC, AMP_DIN);
   speaker.SetGain(SPEAKER_VOLUME);
 
-  BLEDevice::init("HALO");
-  BLEDevice::setMTU(517);
-  BLEServer *server = BLEDevice::createServer();
-  server->setCallbacks(new ServerCB());
-  BLEService *svc = server->createService(BLEUUID(SVC_UUID), 30);
-  frameChar = svc->createCharacteristic(FRAME_UUID, BLECharacteristic::PROPERTY_NOTIFY);
-  frameChar->addDescriptor(new BLE2902());
-  eventChar = svc->createCharacteristic(EVENT_UUID, BLECharacteristic::PROPERTY_NOTIFY);
-  eventChar->addDescriptor(new BLE2902());
-  audioChar = svc->createCharacteristic(AUDIO_UUID, BLECharacteristic::PROPERTY_NOTIFY);
-  audioChar->addDescriptor(new BLE2902());
-  svc->createCharacteristic(CTRL_UUID, BLECharacteristic::PROPERTY_WRITE)->setCallbacks(new CtrlCB());
-  svc->createCharacteristic(TEXT_UUID, BLECharacteristic::PROPERTY_WRITE)->setCallbacks(new TextCB());
-  svc->createCharacteristic(SAY_UUID, BLECharacteristic::PROPERTY_WRITE)->setCallbacks(new SayCB());
-  svc->start();
-  BLEAdvertising *adv = BLEDevice::getAdvertising();
-  adv->addServiceUUID(SVC_UUID);
-  adv->setScanResponse(true);
-  BLEDevice::startAdvertising();
-
+  BLE.begin("HALO");
+  BLE.setMTU(517);
+  BLEServer server = BLE.createServer();
+  server.onConnect([](BLEServer &s, const BLEConnInfo &c) { connected = true; mtu = c.getMTU(); shownText = "HALO\nconnected"; textChanged = true; });
+  server.onDisconnect([](BLEServer &s, const BLEConnInfo &c, uint8_t reason) {
+    connected = false; frameWanted = false; mtu = 23;
+    shownText = "HALO\nwaiting for\nphone..."; textChanged = true;
+    s.startAdvertising();
+  });
+  server.onMtuChanged([](BLEServer &s, const BLEConnInfo &c, uint16_t m) { mtu = m; });
+  BLEService svc = server.createService(SVC_UUID);
+  frameChar = svc.createCharacteristic(FRAME_UUID, BLEProperty::Notify, BLEPermission::ReadOpen);
+  eventChar = svc.createCharacteristic(EVENT_UUID, BLEProperty::Notify, BLEPermission::ReadOpen);
+  audioChar = svc.createCharacteristic(AUDIO_UUID, BLEProperty::Notify, BLEPermission::ReadOpen);
+  ctrlChar  = svc.createCharacteristic(CTRL_UUID,  BLEProperty::Write,  BLEPermission::WriteOpen);
+  textChar  = svc.createCharacteristic(TEXT_UUID,  BLEProperty::Write,  BLEPermission::WriteOpen);
+  sayChar   = svc.createCharacteristic(SAY_UUID,   BLEProperty::Write,  BLEPermission::WriteOpen);
+  ctrlChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) {
+    size_t n = 0; const uint8_t *d = c.getValue(&n);
+    if (n && d[0] == 'F') frameWanted = true;
+  });
+  textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { shownText = c.getStringValue(); textChanged = true; });
+  sayChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { sayText = c.getStringValue(); sayWanted = true; });
+  server.start();
+  BLEAdvertising adv = BLE.getAdvertising();
+  adv.addServiceUUID(SVC_UUID);
+  adv.start();
   drawText(shownText);
   Serial.println("HALO ready, advertising as \"HALO\"");
 }

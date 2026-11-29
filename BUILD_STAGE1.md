@@ -23,7 +23,7 @@ You can do all of this now.
    1. Open Arduino IDE → **Settings**.
    2. In **Additional boards manager URLs**, paste:
       `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
-   3. Open **Tools → Board → Boards Manager**, search **esp32**, and install **"esp32" by Espressif Systems** (version 3.x).
+   3. Open **Tools → Board → Boards Manager**, search **esp32**, and install **"esp32" by Espressif Systems** (version **4.x**; the HALO code was compile-checked with 4.0.0).
 3. **Mac: install the display library.** Open **Tools → Manage Libraries**, search **U8g2**, and install **"U8g2" by oliver**.
 4. **iPhone: install Bluefy** from the App Store (free).
 5. **iPhone: test the page now, without the board.**
@@ -131,11 +131,14 @@ Do this once Stage 1 works: the camera feeds your iPhone and text appears on the
 
 ## 7. Install two more libraries
 
-In Arduino IDE → **Tools → Manage Libraries**, install:
-- **ESP8266Audio** by Earle F. Philhower, III
-- **ESP8266SAM** by Earle F. Philhower, III
+1. In Arduino IDE → **Tools → Manage Libraries**, install **ESP8266Audio** by Earle F. Philhower, III.
+2. **ESP8266SAM** isn't in the Library Manager, so install it from GitHub:
+   1. Go to https://github.com/earlephilhower/ESP8266SAM and click **Code → Download ZIP**.
+   2. In Arduino IDE: **Sketch → Include Library → Add .ZIP Library...** and pick the downloaded ZIP.
 
-They work on the ESP32 too, despite the names. SAM is a small speech synthesizer that runs on the board itself. It sounds robotic, like an old computer voice. A natural voice comes later with the iPhone app.
+Both libraries work on the ESP32, despite their names.
+
+**Keep `build_opt.h` next to the sketch.** The `halo_stage1b` folder contains a small file called `build_opt.h`. It tells the compiler to use an older C standard, which ESP8266SAM needs to compile. Don't delete it or move the `.ino` file out of that folder. SAM is a small speech synthesizer that runs on the board itself. It sounds robotic, like an old computer voice. A natural voice comes later with the iPhone app.
 
 ## 8. Wire the amp and speaker
 
@@ -197,6 +200,7 @@ The XIAO ESP32S3 charges a single-cell LiPo through USB-C and switches to it whe
 | Problem | Fix |
 |---|---|
 | Upload error about `AudioOutput.h` or `ESP8266SAM.h` | Install both libraries from step 7. |
+| Error `conflicting types for 'SAMMain'` | `build_opt.h` is missing from the `halo_stage1b` folder. Put it back (it holds one line: `-std=gnu17`). |
 | No sound | Check BCLK→D2, LRC→D3, DIN→D6, and the transducer wires on + and −. Raise `SPEAKER_VOLUME` a little. |
 | "Didn't catch that" every time | Speak close to the XIAO. Raise `MIC_GAIN` from 4 to 6 in the code. |
 | Voice model won't download | Use Wi-Fi, keep the page open until it says "Voice ready", then try again. |
