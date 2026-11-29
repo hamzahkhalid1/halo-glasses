@@ -2,31 +2,42 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>HALO Glasses — 3D Model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&display=swap">
 <style>
-  :root { --hud:#4fe3ff; --dim:rgba(79,227,255,.35); --bg:#05090d; }
-  html,body { margin:0; height:100%; overflow:hidden; color:#d8f6ff;
-    font-family:"Segoe UI", system-ui, sans-serif;
-    background: radial-gradient(ellipse at 50% 40%, #13202b 0%, var(--bg) 70%); }
+  :root { --hud:#5fe6ff; --dim:rgba(95,230,255,.28); --bg:#06090c; --fg:#dcecf2;
+          --font:"Space Grotesk", "Segoe UI", system-ui, sans-serif; }
+  html,body { margin:0; height:100%; overflow:hidden; color:var(--fg); font-family:var(--font);
+    background: radial-gradient(ellipse at 50% 35%, #1a2530 0%, #0b1117 45%, var(--bg) 80%); }
   canvas { display:block; }
-  #title { position:absolute; top:18px; left:20px; pointer-events:none; }
-  #title h1 { margin:0; font-weight:200; letter-spacing:.4em; color:var(--hud); font-size:26px; }
-  #title p { margin:4px 0 0; font-size:12px; opacity:.6; letter-spacing:.05em; }
-  #bar { position:absolute; bottom:18px; left:50%; transform:translateX(-50%); display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
-  button { background:rgba(5,15,22,.7); border:1px solid var(--dim); color:var(--hud); padding:8px 14px;
-    font:inherit; font-size:13px; cursor:pointer; letter-spacing:.06em; border-radius:4px; }
-  button.on { background:var(--hud); color:var(--bg); border-color:var(--hud); }
-  .label { position:absolute; transform:translate(-50%,-100%); font-size:11px; white-space:nowrap; cursor:pointer;
-    color:var(--hud); padding:2px 7px; background:rgba(5,15,22,.75); border:1px solid var(--dim); border-radius:3px;
-    margin-top:-8px; user-select:none; }
-  .label::after { content:""; position:absolute; left:50%; bottom:-9px; width:1px; height:8px; background:var(--dim); }
-  .label:hover, .label.sel { background:var(--hud); color:var(--bg); }
-  #info { position:absolute; top:18px; right:20px; width:280px; background:rgba(5,15,22,.82); border:1px solid var(--dim);
-    border-radius:6px; padding:14px 16px; font-size:13px; line-height:1.5; display:none; }
-  #info h2 { margin:0 0 6px; font-size:14px; color:var(--hud); font-weight:600; }
-  #info .part { font-size:11px; opacity:.6; margin-top:8px; }
-  #hint { position:absolute; top:78px; left:20px; font-size:11px; opacity:.45; pointer-events:none; }
+  #title { position:absolute; top:max(20px, env(safe-area-inset-top)); left:max(22px, env(safe-area-inset-left)); pointer-events:none; }
+  #title h1 { margin:0; font-weight:300; letter-spacing:.42em; font-size:24px; color:#fff; }
+  #title h1 span { color:var(--hud); }
+  #title p { margin:6px 0 0; font-size:12px; opacity:.55; letter-spacing:.04em; }
+  #hint { margin-top:4px; font-size:11px; opacity:.35; }
+  #bar { position:absolute; bottom:max(20px, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+    display:flex; gap:6px; flex-wrap:wrap; justify-content:center; padding:6px;
+    background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); border-radius:999px; backdrop-filter:blur(10px);
+    max-width:calc(100vw - 32px); }
+  button { background:transparent; border:0; color:var(--fg); padding:8px 15px; font:500 12.5px var(--font);
+    cursor:pointer; letter-spacing:.04em; border-radius:999px; transition:background .2s, color .2s; }
+  button:hover { background:rgba(255,255,255,.07); }
+  button:focus-visible { outline:2px solid var(--hud); outline-offset:2px; }
+  button.on { background:var(--hud); color:#03161c; }
+  .label { position:absolute; transform:translate(-50%,-100%); font-size:11px; font-weight:500; white-space:nowrap; cursor:pointer;
+    color:var(--fg); padding:3px 9px; background:rgba(8,14,19,.8); border:1px solid var(--dim); border-radius:999px;
+    margin-top:-10px; user-select:none; backdrop-filter:blur(6px); }
+  .label::after { content:""; position:absolute; left:50%; bottom:-10px; width:1px; height:9px; background:var(--dim); }
+  .label:hover, .label.sel { background:var(--hud); color:#03161c; border-color:var(--hud); }
+  #info { position:absolute; top:max(20px, env(safe-area-inset-top)); right:max(20px, env(safe-area-inset-right)); width:min(290px, calc(100vw - 40px));
+    background:rgba(8,14,19,.85); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:16px 18px;
+    font-size:13px; line-height:1.55; backdrop-filter:blur(10px); }
+  #info h2 { margin:0 0 6px; font-size:15px; color:#fff; font-weight:500; }
+  #info .part { font-size:11px; opacity:.55; margin-top:10px; }
+  #info .x { position:absolute; top:8px; right:8px; padding:4px 9px; opacity:.6; }
+  @media (prefers-reduced-motion: reduce) { button { transition:none; } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -37,16 +48,17 @@
 </head>
 <body>
 <div id="title">
-  <h1>HALO</h1>
-  <p>Smart glasses concept · ~14 cm wide · ~48 g target weight</p>
+  <h1>HAL<span>O</span></h1>
+  <p>Smart glasses concept · ~12 cm wide · ~38 g target</p>
+  <div id="hint">Drag to rotate · scroll to zoom · X-ray shows what's inside and labels each part</div>
 </div>
-<div id="info"><h2 id="infoTitle"></h2><div id="infoBody"></div><div class="part" id="infoPart"></div></div>
-<div id="hint">Drag to rotate · scroll to zoom · click a label for details</div>
+<div id="info" hidden><button class="x" id="infoClose" aria-label="Close">✕</button><h2 id="infoTitle"></h2><div id="infoBody"></div><div class="part" id="infoPart"></div></div>
 <div id="bar">
-  <button id="bExplode">Exploded view</button>
-  <button id="bShade">Outdoor shade</button>
-  <button id="bLabels" class="on">Labels</button>
-  <button id="bRotate" class="on">Auto-rotate</button>
+  <button id="bXray">X-ray</button>
+  <button id="bExplode">Exploded</button>
+  <button id="bCam">Camera on</button>
+  <button id="bShade">Sun shade</button>
+  <button id="bRotate" class="on">Rotate</button>
 </div>
 
 <script type="module">
@@ -60,6 +72,7 @@ const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.prepend(renderer.domElement);
 
@@ -67,184 +80,239 @@ const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
-const camera = new THREE.PerspectiveCamera(32, innerWidth/innerHeight, 0.1, 300);
-camera.position.set(17, 7, 20).multiplyScalar(innerWidth < innerHeight * 1.2 ? 1.4 : 1);
+const camera = new THREE.PerspectiveCamera(30, innerWidth/innerHeight, 0.1, 300);
+camera.position.set(14, 5.5, 17).multiplyScalar(innerWidth < innerHeight * 1.2 ? 1.45 : 1);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 0.8, -5);
+controls.target.set(0, 0.5, -5.5);
 controls.enableDamping = true;
-controls.autoRotate = true;
-controls.autoRotateSpeed = 0.8;
-controls.minDistance = 8; controls.maxDistance = 60;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.7;
+controls.minDistance = 7; controls.maxDistance = 50;
+controls.maxPolarAngle = Math.PI * 0.62;
 
-scene.add(new THREE.HemisphereLight(0xcfefff, 0x0a0f14, 0.6));
-const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(8, 12, 10); scene.add(key);
-const rim = new THREE.DirectionalLight(0x4fe3ff, 0.8); rim.position.set(-10, 4, -12); scene.add(rim);
+scene.add(new THREE.HemisphereLight(0xdff4ff, 0x0a0f14, 0.5));
+const key = new THREE.DirectionalLight(0xffffff, 1.8); key.position.set(6, 12, 9); scene.add(key);
+const rimL = new THREE.DirectionalLight(0x5fe6ff, 0.9); rimL.position.set(-10, 3, -12); scene.add(rimL);
+
+// soft floor shadow
+{
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), grd = g.createRadialGradient(128,128,10,128,128,128);
+  grd.addColorStop(0,'rgba(0,0,0,.55)'); grd.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.fillRect(0,0,256,256);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(17, 21), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(c), transparent:true, depthWrite:false }));
+  shadow.rotation.x = -Math.PI/2; shadow.position.set(0, -2.4, -6); scene.add(shadow);
+}
 
 // ---------- materials ----------
 const M = {
-  frame:  new THREE.MeshStandardMaterial({ color:0x1c2228, roughness:.45, metalness:.35 }),
-  frame2: new THREE.MeshStandardMaterial({ color:0x2b333b, roughness:.35, metalness:.6 }),
-  rubber: new THREE.MeshStandardMaterial({ color:0x3a4148, roughness:.9 }),
-  accent: new THREE.MeshStandardMaterial({ color:0x4fe3ff, emissive:0x4fe3ff, emissiveIntensity:1.4 }),
-  lens:   new THREE.MeshPhysicalMaterial({ color:0x6f8a99, transparent:true, opacity:.22, roughness:.04, metalness:0, clearcoat:1, side:THREE.DoubleSide }),
-  shade:  new THREE.MeshPhysicalMaterial({ color:0x0d1418, transparent:true, opacity:.8, roughness:.08, metalness:.4, clearcoat:1, side:THREE.DoubleSide }),
-  glass:  new THREE.MeshPhysicalMaterial({ color:0xbff4ff, transparent:true, opacity:.35, roughness:0, metalness:0, emissive:0x0b4a58, emissiveIntensity:.6 }),
-  camGlass: new THREE.MeshStandardMaterial({ color:0x05070a, roughness:.05, metalness:.9 }),
-  glow:   new THREE.MeshBasicMaterial({ color:0x4fe3ff, transparent:true, opacity:.75, side:THREE.DoubleSide }),
-  pad:    new THREE.MeshPhysicalMaterial({ color:0xdfe7ea, transparent:true, opacity:.6, roughness:.3 }),
+  front:  new THREE.MeshStandardMaterial({ color:0x2b3238, roughness:.28, metalness:.85 }),       // gunmetal
+  temple: new THREE.MeshStandardMaterial({ color:0x15191d, roughness:.55, metalness:.25, transparent:true, opacity:1 }), // matte black
+  tip:    new THREE.MeshStandardMaterial({ color:0x1d2227, roughness:.85, transparent:true, opacity:1 }),
+  accent: new THREE.MeshStandardMaterial({ color:0x5fe6ff, emissive:0x5fe6ff, emissiveIntensity:1.2 }),
+  lens:   new THREE.MeshPhysicalMaterial({ color:0x86a9bb, transparent:true, opacity:.26, roughness:.03, metalness:0,
+            clearcoat:1, iridescence:.7, iridescenceIOR:1.35, envMapIntensity:1.6, side:THREE.DoubleSide }),
+  shade:  new THREE.MeshPhysicalMaterial({ color:0x0b1115, transparent:true, opacity:.82, roughness:.06, metalness:.5,
+            clearcoat:1, iridescence:1, iridescenceIOR:1.6, side:THREE.DoubleSide }),
+  waveguide: new THREE.MeshBasicMaterial({ color:0x9fefff, transparent:true, opacity:.035, side:THREE.DoubleSide, depthWrite:false }),
+  hudImg: new THREE.MeshBasicMaterial({ color:0x5fe6ff, transparent:true, opacity:0, side:THREE.DoubleSide, depthWrite:false }),
+  pinhole: new THREE.MeshStandardMaterial({ color:0x20262b, roughness:.08, metalness:.9 }),
+  ledOff: new THREE.MeshStandardMaterial({ color:0x323a41, roughness:.4, metalness:.6 }),
+  ledOn:  new THREE.MeshStandardMaterial({ color:0xffffff, emissive:0x5fe6ff, emissiveIntensity:3 }),
+  pad:    new THREE.MeshPhysicalMaterial({ color:0xe6eef2, transparent:true, opacity:.55, roughness:.25 }),
+  pcb:    new THREE.MeshStandardMaterial({ color:0x1f6b4a, roughness:.6, metalness:.2 }),
+  chip:   new THREE.MeshStandardMaterial({ color:0x111111, roughness:.4 }),
+  cell:   new THREE.MeshStandardMaterial({ color:0xb9c2c9, roughness:.35, metalness:.8 }),
+  module: new THREE.MeshStandardMaterial({ color:0x3b444c, roughness:.4, metalness:.6 }),
+  copper: new THREE.MeshStandardMaterial({ color:0xc07a3c, roughness:.4, metalness:.7 }),
 };
 
 // ---------- helpers ----------
-function rrPath(p, w, h, r) {
+// soft rectangle with separate top / bottom corner radii (tapered lens look)
+function lensPath(p, w, h, rt, rb) {
   const x = -w/2, y = -h/2;
-  p.moveTo(x+r, y); p.lineTo(x+w-r, y); p.quadraticCurveTo(x+w, y, x+w, y+r);
-  p.lineTo(x+w, y+h-r); p.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
-  p.lineTo(x+r, y+h); p.quadraticCurveTo(x, y+h, x, y+h-r);
-  p.lineTo(x, y+r); p.quadraticCurveTo(x, y, x+r, y);
+  p.moveTo(x+rb, y); p.lineTo(x+w-rb, y); p.quadraticCurveTo(x+w, y, x+w, y+rb);
+  p.lineTo(x+w, y+h-rt); p.quadraticCurveTo(x+w, y+h, x+w-rt, y+h);
+  p.lineTo(x+rt, y+h); p.quadraticCurveTo(x, y+h, x, y+h-rt);
+  p.lineTo(x, y+rb); p.quadraticCurveTo(x, y, x+rb, y);
   return p;
 }
-const box = (w,h,d,r=.18) => new RoundedBoxGeometry(w,h,d,3,Math.min(r, w/2-.01, h/2-.01, d/2-.01));
+const box = (w,h,d,r=.12) => new RoundedBoxGeometry(w,h,d,3,Math.min(r, w/2-.005, h/2-.005, d/2-.005));
 const mesh = (g,m,x=0,y=0,z=0) => { const o = new THREE.Mesh(g,m); o.position.set(x,y,z); return o; };
 
 const root = new THREE.Group(); scene.add(root);
-const parts = [];   // { group, base, explode }
-function part(explode, ...meshes) {
-  const g = new THREE.Group(); meshes.forEach(m => g.add(m));
-  root.add(g); const p = { group:g, explode:new THREE.Vector3(...explode) }; parts.push(p); return g;
+const parts = [];      // movable parts for exploded view
+const internals = [];  // hidden unless X-ray / exploded
+function part(explode, opts, ...meshes) {
+  const g = new THREE.Group(); meshes.forEach(m => g.add(m)); root.add(g);
+  parts.push({ group:g, explode:new THREE.Vector3(...explode) });
+  if (opts.internal) internals.push(g);
+  return g;
 }
 
 // ---------- front frame ----------
-const LX = 3.1, LW = 5.6, LH = 4.0;
-const rimShape = rrPath(new THREE.Shape(), LW, LH, 1.4);
-rimShape.holes.push(rrPath(new THREE.Path(), LW-.7, LH-.7, 1.1));
-const rimGeo = new THREE.ExtrudeGeometry(rimShape, { depth:.35, bevelEnabled:true, bevelSize:.05, bevelThickness:.05, bevelSegments:2, curveSegments:24 });
-rimGeo.translate(0, 0, -.175);
-const lensGeo = new THREE.ShapeGeometry(rrPath(new THREE.Shape(), LW-.6, LH-.6, 1.15), 24);
+const LX = 2.85, LW = 5.0, LH = 3.4;
+const rimShape = lensPath(new THREE.Shape(), LW, LH, .7, 1.45);
+rimShape.holes.push(lensPath(new THREE.Path(), LW-.36, LH-.36, .55, 1.28));
+const rimGeo = new THREE.ExtrudeGeometry(rimShape, { depth:.2, bevelEnabled:true, bevelSize:.04, bevelThickness:.04, bevelSegments:3, curveSegments:32 });
+rimGeo.translate(0, 0, -.1);
+const lensGeo = new THREE.ShapeGeometry(lensPath(new THREE.Shape(), LW-.3, LH-.3, .58, 1.3), 32);
 
-const frontFrame = part([0,0,0],
-  mesh(rimGeo, M.frame,  LX, 0, 0),
-  mesh(rimGeo, M.frame, -LX, 0, 0),
-  mesh(box(1.4,.5,.4), M.frame, 0, .9, 0),                 // bridge
-  mesh(box(13.6,.7,.7,.3), M.frame2, 0, 1.85, .02),        // browline
-  mesh(new THREE.BoxGeometry(11.8,.06,.03), M.accent, 0, 1.52, .38), // light strip
-  mesh(box(1.0,1.4,.9), M.frame,  6.3, 1.2, -.25),         // end pieces / hinges
-  mesh(box(1.0,1.4,.9), M.frame, -6.3, 1.2, -.25),
+const front = part([0,0,0], {},
+  mesh(rimGeo, M.front,  LX, 0, 0),
+  mesh(rimGeo, M.front, -LX, 0, 0),
+  mesh(box(.9,.28,.24,.1), M.front, 0, .78, 0),             // bridge
+  mesh(box(12.0,.42,.46,.2), M.front, 0, 1.58, .02),       // browline
+  mesh(new THREE.BoxGeometry(10.4,.028,.02), M.accent, 0, 1.37, .25), // hairline light
+  mesh(box(.7,.86,.62,.2), M.front,  5.72, 1.08, -.14),    // hinges
+  mesh(box(.7,.86,.62,.2), M.front, -5.72, 1.08, -.14),
 );
-const padL = mesh(new THREE.SphereGeometry(.32, 16, 12), M.pad,  .75, -.6, -.55); padL.scale.set(.5,1,.8);
-const padR = mesh(new THREE.SphereGeometry(.32, 16, 12), M.pad, -.75, -.6, -.55); padR.scale.set(.5,1,.8);
-frontFrame.add(padL, padR);
+const padGeo = new THREE.SphereGeometry(.25, 20, 14);
+[-1,1].forEach(s => { const p = mesh(padGeo, M.pad, .58*s, -.48, -.42); p.scale.set(.45,1,.75); front.add(p); });
 
-// lenses (photochromic)
-const lenses = part([0,0,1.2], mesh(lensGeo, M.lens, LX, 0, 0), mesh(lensGeo, M.lens, -LX, 0, 0));
+const lenses = part([0,0,.9], {}, mesh(lensGeo, M.lens, LX, 0, 0), mesh(lensGeo, M.lens, -LX, 0, 0));
 
-// clip-on outdoor shade
-const shadeGeo = new THREE.ShapeGeometry(rrPath(new THREE.Shape(), LW+.1, LH+.1, 1.45), 24);
-const shade = part([0,0,3.8],
-  mesh(shadeGeo, M.shade,  LX, 0, .55), mesh(shadeGeo, M.shade, -LX, 0, .55),
-  mesh(box(1.2,.35,.25,.1), M.frame2, 0, 1.0, .5));
+// waveguide display region, built into the right lens (wearer's right = -x)
+const waveguide = part([0,0,.9], {},
+  mesh(new THREE.PlaneGeometry(1.7, 1.0), M.waveguide, -LX+.1, .35, .012),
+  mesh(new THREE.PlaneGeometry(1.4, .75), M.hudImg,    -LX+.1, .35, .016));
+
+// sun shade (magnetic clip-on)
+const shadeGeo = new THREE.ShapeGeometry(lensPath(new THREE.Shape(), LW+.06, LH+.06, .72, 1.47), 32);
+const shade = part([0,0,3], {}, mesh(shadeGeo, M.shade, LX, 0, .32), mesh(shadeGeo, M.shade, -LX, 0, .32));
 shade.visible = false;
 
-// ---------- temples ----------
-const tipL = mesh(box(.32,.7,3,.15), M.rubber,  6.6, .48, -13.7); tipL.rotation.x = -.5;
-const tipR = mesh(box(.32,.7,3,.15), M.rubber, -6.6, .48, -13.7); tipR.rotation.x = -.5;
-part([0,0,0],
-  mesh(box(.35,.8,12.2,.15), M.frame,  6.6, 1.2, -6.4),
-  mesh(box(.35,.8,12.2,.15), M.frame, -6.6, 1.2, -6.4),
-  tipL, tipR);
+// concealed camera + privacy LED, flush in the left hinge face (wearer's left = +x)
+const camPin = mesh(new THREE.CircleGeometry(.11, 32), M.pinhole, 0, 0, 0);
+const led    = mesh(new THREE.CircleGeometry(.035, 16), M.ledOff, .24, 0, 0);
+const camFace = new THREE.Group(); camFace.add(camPin, led); camFace.position.set(5.66, 1.12, .172);
+front.add(camFace);
 
-// ---------- electronics ----------
-// camera (wearer's left)
-const camHousing = mesh(new THREE.CylinderGeometry(.4,.4,.5,32), M.frame2, 0,0,0); camHousing.rotation.x = Math.PI/2;
-const camLens = mesh(new THREE.CylinderGeometry(.25,.25,.08,32), M.camGlass, 0,0,.27); camLens.rotation.x = Math.PI/2;
-const camRing = mesh(new THREE.TorusGeometry(.3,.03,8,32), M.accent, 0,0,.26);
-const cam = part([1.5,.6,2], camHousing, camLens, camRing);
-cam.position.set(6.3, 1.25, .35);
+// mic pinholes under the browline
+const micHoles = new THREE.Group();
+[-.35, .35].forEach(x => { const h = mesh(new THREE.CircleGeometry(.035, 12), M.pinhole, x, 0, 0); h.rotation.x = Math.PI/2; micHoles.add(h); });
+micHoles.position.set(0, 1.365, .12); front.add(micHoles);
 
-// mic array on browline
-const micA = mesh(new THREE.CylinderGeometry(.06,.06,.05,12), M.camGlass, -.45,0,0); micA.rotation.x = Math.PI/2;
-const micB = mesh(new THREE.CylinderGeometry(.06,.06,.05,12), M.camGlass,  .45,0,0); micB.rotation.x = Math.PI/2;
-const mic = part([0,1,1], micA, micB); mic.position.set(0, 1.92, .38);
+// ---------- temples: one tapered profile, identical on both sides ----------
+function templeGeo() {
+  const s = new THREE.Shape();             // (u = distance back from hinge, v = height)
+  s.moveTo(0, .36);
+  s.lineTo(9.4, .25);
+  s.quadraticCurveTo(12.0, .2, 13.5, -.95);
+  s.quadraticCurveTo(13.75, -1.2, 13.5, -1.25);
+  s.quadraticCurveTo(11.9, -.15, 9.4, -.2);
+  s.lineTo(0, -.34);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth:.4, bevelEnabled:true, bevelSize:.06, bevelThickness:.06, bevelSegments:4, curveSegments:24 });
+  g.rotateY(Math.PI/2);    // shape x -> -z, extrusion -> +x
+  g.translate(-.2, 0, 0);
+  return g;
+}
+const tGeo = templeGeo();
+const templeL = mesh(tGeo, M.temple,  5.9, 1.05, -.35);
+const templeR = mesh(tGeo, M.temple, -5.9, 1.05, -.35);
+part([0,0,0], {}, templeL, templeR);
 
-// display module + prism (wearer's right eye)
-const dispModule = part([-1,2,0], mesh(box(2.0,.8,.8,.15), M.frame2, 0,0,0), mesh(new THREE.BoxGeometry(.05,.5,.5), M.accent, .98,0,0));
-dispModule.position.set(-5.05, 1.05, -.9);
-const prismCube = mesh(new THREE.BoxGeometry(1.05,1.05,1.05), M.glass);
-const prismImg = mesh(new THREE.PlaneGeometry(.85,.55), M.glow); prismImg.rotation.y = Math.PI/4;
-const prism = part([0,-2.6,-.4], prismCube, prismImg);
-prism.position.set(-3.35, 1.05, -.9);
+// touch strip: a barely-visible satin band on the right temple's outer face
+const touch = mesh(new THREE.PlaneGeometry(2.6, .26), new THREE.MeshStandardMaterial({ color:0x1b2025, roughness:.3, metalness:.5 }), -6.17, 1.07, -4.4);
+touch.rotation.y = -Math.PI/2; root.add(touch);
 
-// flex cable
-part([-1,1,0], mesh(new THREE.BoxGeometry(.04,.3,2.6), new THREE.MeshStandardMaterial({ color:0xb8743a, roughness:.5, metalness:.5 }), -6.38, 1.15, -2.0));
+// ---------- internals (inside the temples) ----------
+// display projector, right temple front
+const projector = part([-1.6, .8, 0], { internal:true },
+  mesh(box(.26,.42,1.3,.06), M.module, 0,0,0),
+  mesh(new THREE.CircleGeometry(.12, 20), M.accent, .14, 0, .5));
+projector.position.set(-5.9, 1.05, -1.2);
+projector.children[1].rotation.y = Math.PI/2;
 
-// compute pod (wearer's right temple)
-const led = mesh(new THREE.SphereGeometry(.09,16,12), M.accent, -.47, .35, 1.6);
-const btn = mesh(new THREE.CylinderGeometry(.2,.2,.14,24), M.rubber, 0, .7, -.9);
-const pod = part([-2.2,0,0], mesh(box(.9,1.3,4.4,.35), M.frame2, 0,0,0), led, btn);
-pod.position.set(-6.78, 1.15, -3.7);
+// compute board, right temple
+const board = part([-2.2, 0, 0], { internal:true },
+  mesh(new THREE.BoxGeometry(.06,.44,3.0), M.pcb, 0,0,0),
+  mesh(new THREE.BoxGeometry(.1,.26,.6), M.chip,  .06, .02, .4),
+  mesh(new THREE.BoxGeometry(.1,.18,.35), M.chip, .06, .02, -.7),
+  mesh(new THREE.BoxGeometry(.03,.1,2.4), M.copper, .05, -.17, -.1));
+board.position.set(-5.9, 1.02, -4.2);
 
-// battery pods (both sides for balance)
-const batL = part([ 2.2,0,0], mesh(box(.8,1.1,2.8,.3), M.frame2, 0,0,0), mesh(new THREE.BoxGeometry(.02,.15,1.2), M.accent,  .41,0,0));
-const batR = part([-2.2,0,0], mesh(box(.8,1.1,2.8,.3), M.frame2, 0,0,0), mesh(new THREE.BoxGeometry(.02,.15,1.2), M.accent, -.41,0,0));
-batL.position.set( 6.72, 1.15, -9.8); batR.position.set(-6.72, 1.15, -9.8);
+// image sensor module, left hinge
+const sensor = part([1.4, .6, .8], { internal:true }, mesh(box(.32,.32,.42,.06), M.module, 0,0,0));
+sensor.position.set(5.66, 1.12, -.12);
 
-// bone-conduction transducers (inside of temples, in front of ears)
-const bcGeo = new THREE.CylinderGeometry(.45,.45,.3,32);
-const bcL = mesh(bcGeo, M.rubber, 0,0,0); bcL.rotation.z = Math.PI/2;
-const bcR = mesh(bcGeo, M.rubber, 0,0,0); bcR.rotation.z = Math.PI/2;
-const boneL = part([ -1.2,-1.4,0], bcL); boneL.position.set( 6.3, .9, -11.6);
-const boneR = part([  1.2,-1.4,0], bcR); boneR.position.set(-6.3, .9, -11.6);
+// batteries, both temple ends for balance
+const cellGeo = box(.22,.32,2.1,.08);
+const batL = part([ 1.8,0,0], { internal:true }, mesh(cellGeo, M.cell, 0,0,0)); batL.position.set( 5.9, 1.07, -10.0);
+const batR = part([-1.8,0,0], { internal:true }, mesh(cellGeo, M.cell, 0,0,0)); batR.position.set(-5.9, 1.07, -10.0);
+
+// bone-conduction transducers, inner face near the ear
+const bcGeo = new THREE.CylinderGeometry(.2,.2,.14,28);
+const bcL = mesh(bcGeo, M.module, 0,0,0); bcL.rotation.z = Math.PI/2;
+const bcR = mesh(bcGeo, M.module, 0,0,0); bcR.rotation.z = Math.PI/2;
+const boneL = part([ -1.1,-1.2,0], { internal:true }, bcL); boneL.position.set( 5.78, 1.0, -7.3);
+const boneR = part([  1.1,-1.2,0], { internal:true }, bcR); boneR.position.set(-5.78, 1.0, -7.3);
+
+// flex cable through the hinge
+const flex = part([-1.2, 1.2, 0], { internal:true }, mesh(new THREE.BoxGeometry(.03,.2,1.8), M.copper, 0,0,0));
+flex.position.set(-5.86, 1.05, -2.3);
 
 parts.forEach(p => p.base = p.group.position.clone());
 
 // ---------- labels ----------
 const INFO = [
-  { name:'Camera', obj:cam, part:'Pi Camera Module 3 Wide (or Zero spy cam)',
-    text:'Sees what you see. Feeds the on-device object detector. Faces forward from the left hinge.' },
-  { name:'HUD display', obj:dispModule, part:'0.39"–0.49" micro-OLED, high-brightness',
-    text:'Tiny screen hidden along the right temple. It shines sideways into the prism. Choose a high-brightness panel for daylight use.' },
-  { name:'Prism combiner', obj:prism, part:'25 mm 50/50 beam-splitter + ~25 mm lens',
-    text:'Glass cube angled at 45°. It reflects the display into your right eye while you still see through it, so the HUD floats about 1–2 m in front of you.' },
-  { name:'Mic array', obj:mic, part:'2× INMP441 I2S MEMS mics',
-    text:'Two mics on the browline. A second mic helps cancel wind and street noise outdoors.' },
-  { name:'Compute pod', obj:pod, part:'Raspberry Pi Zero 2 W / Radxa Zero 3W',
-    text:'The brain: object detection, wake word, speech-to-text, and the connection to Claude over your phone hotspot.' },
-  { name:'Privacy LED', obj:led, part:'Cyan LED, wired to camera power',
-    text:'Lights whenever the camera is on, so people around you know. It is wired in hardware, so software cannot hide it.' },
-  { name:'Talk button', obj:btn, part:'Tactile switch → GPIO17',
-    text:'Push-to-talk. More reliable than a wake word on a noisy street.' },
-  { name:'Battery (L)', obj:batL, part:'3.7 V LiPo, ~600 mAh each',
-    text:'Split across both temples so the weight is balanced behind the ears. Charges over USB-C.' },
-  { name:'Battery (R)', obj:batR, part:'3.7 V LiPo, ~600 mAh each',
-    text:'Second cell, mirrored for balance.' },
-  { name:'Bone-conduction', obj:boneL, part:'Bone-conduction transducer + PAM8302 amp',
-    text:'Plays replies through your skull bone, so your ears stay open to traffic. Important for using them outside.' },
-  { name:'Photochromic lenses', obj:lenses, part:'Clear → tinted in UV',
-    text:'Darken automatically in sunlight. That makes the HUD easier to read, because the display competes with less outside light.' },
-  { name:'Outdoor shade', obj:shade, part:'Magnetic clip-on smoked visor',
-    text:'For bright sun. It cuts glare so the HUD stays readable. Toggle it with the "Outdoor shade" button.' },
+  { name:'Camera', obj:camFace, always:true, part:'Wide-angle module with a 2 mm pinhole lens',
+    text:'A tiny lens flush in the left hinge, color-matched to the frame, so it reads as a hinge detail. The sensor sits behind it.' },
+  { name:'Privacy LED', obj:led, always:true, part:'0402 LED, wired to camera power',
+    text:'Off and frame-colored most of the time. It lights only while the camera is on. It is wired in hardware so software can never hide it. Many places require a visible recording signal.' },
+  { name:'Waveguide display', obj:waveguide, always:true, part:'DIY: thin acrylic combiner · Pro: waveguide module',
+    text:'The HUD image appears in a thin layer inside the right lens. There is no visible prism, so from outside it looks like a normal lens. Try "Camera on" to see it light up.' },
+  { name:'Projector', obj:projector, part:'High-brightness micro-OLED + relay optics',
+    text:'Hidden in the right temple. It projects into the edge of the lens.' },
+  { name:'Compute board', obj:board, part:'Pi Zero 2 W-class SoC on a slim custom board',
+    text:'Object detection, wake word, speech-to-text and the link to Claude over your phone hotspot.' },
+  { name:'Image sensor', obj:sensor, part:'Pi Camera Module 3 sensor, remote-mounted',
+    text:'Sits inside the left hinge behind the pinhole lens.' },
+  { name:'Touch strip', obj:touch, always:true, part:'Capacitive touch sensor (e.g. TTP223)',
+    text:'Replaces a physical button. Tap the right temple to talk, swipe to dismiss. It looks like a satin finish band.' },
+  { name:'Mic pinholes', obj:micHoles, always:true, part:'2× MEMS mics',
+    text:'Two pinholes under the browline. Two mics help cancel wind and street noise.' },
+  { name:'Battery (L)', obj:batL, part:'Slim LiPo pouch cell, ~500 mAh',
+    text:'Inside the left temple tip. One cell per side keeps the weight balanced behind the ears.' },
+  { name:'Battery (R)', obj:batR, part:'Slim LiPo pouch cell, ~500 mAh',
+    text:'Inside the right temple tip.' },
+  { name:'Bone-conduction', obj:boneL, part:'Slim bone-conduction transducers',
+    text:'Flush with the inside of each temple. Replies play through bone, so your ears stay open to traffic and nobody else hears much.' },
+  { name:'Photochromic lenses', obj:lenses, always:true, part:'Clear → tinted in UV, iridescent anti-glare coating',
+    text:'Darken in sunlight so the HUD is easier to read outside.' },
+  { name:'Sun shade', obj:shade, always:true, part:'Magnetic clip-on smoked visor',
+    text:'For bright sun. Toggle it with "Sun shade".' },
 ];
 const labelEls = INFO.map((it, i) => {
   const el = document.createElement('div'); el.className = 'label'; el.textContent = it.name;
   el.onclick = () => select(i); document.body.appendChild(el); return el;
 });
+const info = document.getElementById('info');
 function select(i) {
   labelEls.forEach((e,j) => e.classList.toggle('sel', i === j));
   const it = INFO[i];
-  document.getElementById('info').style.display = 'block';
+  info.hidden = false;
   document.getElementById('infoTitle').textContent = it.name;
   document.getElementById('infoBody').textContent = it.text;
   document.getElementById('infoPart').textContent = 'Part: ' + it.part;
-  if (it.obj === shade && !shade.visible) toggleShade();
 }
+document.getElementById('infoClose').onclick = () => { info.hidden = true; labelEls.forEach(e => e.classList.remove('sel')); };
 
 // ---------- controls ----------
-let explodeTarget = 0, explodeT = 0, showLabels = true;
-const bExplode = document.getElementById('bExplode'), bShade = document.getElementById('bShade');
-bExplode.onclick = () => { explodeTarget = explodeTarget ? 0 : 1; bExplode.classList.toggle('on', !!explodeTarget); };
-function toggleShade() { shade.visible = !shade.visible; bShade.classList.toggle('on', shade.visible); }
-bShade.onclick = toggleShade;
-document.getElementById('bLabels').onclick = e => { showLabels = !showLabels; e.target.classList.toggle('on', showLabels); };
-document.getElementById('bRotate').onclick = e => { controls.autoRotate = !controls.autoRotate; e.target.classList.toggle('on', controls.autoRotate); };
+let explodeTarget = 0, explodeT = 0, xray = false, camOn = false;
+const $ = id => document.getElementById(id);
+function setXray(on) {
+  xray = on; $('bXray').classList.toggle('on', on);
+  [M.temple, M.tip].forEach(m => { m.opacity = on ? .16 : 1; m.depthWrite = !on; });
+}
+$('bXray').onclick = () => setXray(!xray);
+$('bExplode').onclick = () => {
+  explodeTarget = explodeTarget ? 0 : 1; $('bExplode').classList.toggle('on', !!explodeTarget);
+  if (explodeTarget && !xray) setXray(true);
+};
+$('bCam').onclick = () => { camOn = !camOn; $('bCam').classList.toggle('on', camOn); led.material = camOn ? M.ledOn : M.ledOff; };
+$('bShade').onclick = () => { shade.visible = !shade.visible; $('bShade').classList.toggle('on', shade.visible); };
+$('bRotate').onclick = () => { controls.autoRotate = !controls.autoRotate; $('bRotate').classList.toggle('on', controls.autoRotate); };
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
@@ -257,17 +325,19 @@ function tick() {
   explodeT += (explodeTarget - explodeT) * .08;
   const e = explodeT * explodeT * (3 - 2*explodeT);
   parts.forEach(p => p.group.position.copy(p.base).addScaledVector(p.explode, e));
-  M.glow.opacity = .55 + .25 * Math.sin(t*2.5);
-  M.accent.emissiveIntensity = 1.1 + .4 * Math.sin(t*2.5);
+  internals.forEach(g => g.visible = xray || explodeT > .02);
+  M.accent.emissiveIntensity = 1 + .35 * Math.sin(t*2.2);
+  M.hudImg.opacity += ((camOn ? .55 + .15*Math.sin(t*3) : 0) - M.hudImg.opacity) * .1;
   controls.update();
   renderer.render(scene, camera);
 
+  const showAll = xray || explodeT > .02;
   INFO.forEach((it, i) => {
     const el = labelEls[i];
-    if (!showLabels || !it.obj.visible) { el.style.display = 'none'; return; }
+    if (!showAll || !it.obj.visible) { el.hidden = true; return; }
     it.obj.getWorldPosition(v); v.project(camera);
-    if (v.z > 1) { el.style.display = 'none'; return; }
-    el.style.display = 'block';
+    if (v.z > 1) { el.hidden = true; return; }
+    el.hidden = false;
     el.style.left = ((v.x + 1) / 2 * innerWidth) + 'px';
     el.style.top  = ((1 - v.y) / 2 * innerHeight) + 'px';
   });
