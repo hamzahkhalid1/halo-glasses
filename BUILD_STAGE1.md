@@ -208,5 +208,5 @@ The XIAO ESP32S3 charges a single-cell LiPo through USB-C and switches to it whe
 
 ## Next: Stage 2
 
-- Move from Bluefy to a real **iPhone app** (Swift, built on your Mac) with a natural voice, background connection and auto-reconnect.
+- **Ready:** the native **iPhone app** with Apple's on-device AI, a natural voice and auto-reconnect. Setup steps: [ios/README.md](ios/README.md)
 - Then Stage 3: the display optics test rig.

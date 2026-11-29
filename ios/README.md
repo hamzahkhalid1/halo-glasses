@@ -1,0 +1,98 @@
+# HALO for iPhone (Stage 2)
+
+A native iPhone app for the HALO glasses. It replaces the HALO Link web page and Bluefy.
+
+- **Answers with Apple's on-device AI** (Apple Intelligence): free, private, no API key and no download inside the app.
+- **Instant built-in answers** for everyday questions (time, what's in view, counting, what you saw earlier, maths). These work on any iPhone.
+- **Sees with Apple's Vision framework**: people, cats and dogs get boxes; everything else gets a label.
+- **Speech to text on the phone**, using the glasses mic or the iPhone mic.
+- **Natural voice** through the iPhone or earbuds, or the robot voice on the glasses speaker.
+- **Watch list alerts** with a buzz, **memory** of what you've seen, a **glasses display mirror**, and **auto-reconnect**.
+- The same futuristic HUD look as HALO Link.
+
+It works with both glasses firmwares: `halo_stage1` (camera, display, touch) and `halo_stage1b` (adds voice and speaker).
+
+---
+
+## What you need
+
+| | |
+|---|---|
+| Mac | **Xcode 26** or newer (free, Mac App Store) |
+| iPhone | **iOS 26** or newer |
+| For AI answers | An iPhone that supports **Apple Intelligence** (iPhone 15 Pro / Pro Max, iPhone 16 or newer), with Apple Intelligence turned on. On other iPhones the app still works, with built-in answers only. |
+| Apple ID | A free one works. Apps installed with a free ID stop opening after 7 days; just press Run in Xcode again. A paid developer account ($99/year) removes that limit. |
+
+---
+
+## 1. Get the code
+
+1. Go to https://github.com/hamzahkhalid1/halo-glasses
+2. Click **Code → Download ZIP** and unzip it.
+3. The app files are in `ios/HALO/`. There are 7 `.swift` files.
+
+## 2. Create the Xcode project
+
+1. Open Xcode → **File → New → Project...** → **iOS** → **App** → Next.
+2. Fill in:
+   - **Product Name:** `HALO`
+   - **Team:** your Apple ID. If it isn't listed, add it in Xcode → Settings → Accounts.
+   - **Organization Identifier:** e.g. `com.yourname`
+   - **Interface:** SwiftUI · **Language:** Swift · **Testing System:** None · **Storage:** None
+3. Save it anywhere.
+
+## 3. Add the HALO files
+
+1. In the left sidebar, select `ContentView.swift` and the `...App.swift` file Xcode made. Right-click → **Delete** → **Move to Trash**.
+2. Drag all 7 files from `ios/HALO/` into the yellow **HALO** folder in the sidebar.
+3. In the dialog, choose **Copy files to destination** and tick the **HALO** target. Click Finish.
+
+## 4. Settings
+
+Click the blue **HALO** project at the top of the sidebar, then the **HALO** target.
+
+1. **General → Minimum Deployments:** set iOS to **26.0**.
+2. **Info** tab: hover over any row, click **+**, and add these three keys (start typing "Privacy" to find them):
+
+   | Key | Value |
+   |---|---|
+   | Privacy - Bluetooth Always Usage Description | HALO connects to your glasses over Bluetooth. |
+   | Privacy - Microphone Usage Description | HALO listens while you hold the talk button. |
+   | Privacy - Speech Recognition Usage Description | HALO turns your voice into text on this iPhone. |
+
+3. Optional: under **Signing & Capabilities**, click **+ Capability → Background Modes** and tick **Uses Bluetooth LE accessories**. This keeps the glasses linked while the screen is locked.
+
+## 5. Run it on your iPhone
+
+1. Plug your iPhone into the Mac and unlock it. Tap **Trust** if asked.
+2. On the iPhone, turn on **Settings → Privacy & Security → Developer Mode**. The iPhone restarts. The option appears after the first time you connect it to Xcode.
+3. At the top of Xcode, pick your iPhone as the run destination and press **Run ▶**.
+4. The first time, the iPhone may block the app. Go to **Settings → General → VPN & Device Management**, tap your Apple ID, and choose **Trust**. Then press Run again.
+5. Allow Bluetooth, the microphone and speech recognition when the app asks.
+
+## 6. Turn on Apple Intelligence
+
+On the iPhone: **Settings → Apple Intelligence & Siri** → turn it on. It downloads its model in the background, which can take a while. The app's **Settings** tab shows when it's ready; tap **Check again** to refresh.
+
+## 7. Use it
+
+- **Live tab:** tap **Connect glasses**. The ring spins while it links, the camera feed appears, and a scan line sweeps once.
+- **Glasses touch pad:**
+  - **Tap:** "What am I looking at?"
+  - **Hold and talk:** ask anything (Stage 1b firmware).
+- **Ask tab:** hold the glowing orb and talk with the iPhone mic, tap a quick question, or type one.
+- **Watch tab:** pick things to be alerted about, and see what you've seen this session.
+- **Settings tab:** choose where answers are spoken: the robot voice on the glasses, or a natural voice on the phone or earbuds.
+
+---
+
+## If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| Red build errors in Xcode | This code was written on a Windows PC and **hasn't been compiled yet**, so a few small errors are possible. Copy the red error text and send it to Claude; it's usually a one-line fix. |
+| "Cannot find 'LanguageModelSession' in scope" | Minimum Deployments must be **iOS 26.0**, and you need Xcode 26 or newer. |
+| App crashes when connecting or talking | One of the three Privacy keys in step 4 is missing or misspelled. |
+| Status stays "Searching" | Make sure the glasses are powered and their OLED says "waiting for phone". Close HALO Link in Bluefy, because only one app can connect at a time. |
+| "Apple Intelligence not available" | Check the iPhone model and that Apple Intelligence is on and finished downloading. Built-in answers still work. |
+| App won't open after a week | Free Apple ID limit. Plug in and press Run again. |

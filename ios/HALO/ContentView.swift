@@ -1,0 +1,546 @@
+// ContentView.swift — the HALO app interface.
+
+import SwiftUI
+
+// MARK: - Theme
+
+extension Color {
+    static let hud   = Color(red: 0.37, green: 0.90, blue: 1.00)
+    static let hud2  = Color(red: 0.65, green: 0.96, blue: 1.00)
+    static let bg    = Color(red: 0.02, green: 0.03, blue: 0.045)
+    static let panel = Color(red: 0.055, green: 0.086, blue: 0.11)
+    static let mute  = Color(red: 0.50, green: 0.60, blue: 0.64)
+    static let warn  = Color(red: 1.00, green: 0.54, blue: 0.42)
+    static let ok    = Color(red: 0.43, green: 1.00, blue: 0.70)
+}
+
+extension Font {
+    static func mono(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight, design: .monospaced) }
+}
+
+struct Panel: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.panel.opacity(0.85), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hud.opacity(0.15)))
+            .overlay(alignment: .topLeading) { Corner().stroke(Color.hud.opacity(0.6), lineWidth: 1.5).frame(width: 14, height: 14) }
+            .overlay(alignment: .bottomTrailing) { Corner().stroke(Color.hud.opacity(0.6), lineWidth: 1.5).frame(width: 14, height: 14).rotationEffect(.degrees(180)) }
+    }
+}
+struct Corner: Shape {
+    func path(in r: CGRect) -> Path { Path { p in p.move(to: CGPoint(x: 0, y: r.maxY)); p.addLine(to: .zero); p.addLine(to: CGPoint(x: r.maxX, y: 0)) } }
+}
+extension View { func panel() -> some View { modifier(Panel()) } }
+
+struct Label2: View {
+    let text: String; var trailing: String = ""
+    var body: some View {
+        HStack {
+            Text(text.uppercased()).font(.mono(10.5)).tracking(2).foregroundStyle(Color.mute)
+            Spacer()
+            Text(trailing.uppercased()).font(.mono(10.5)).tracking(1.5).foregroundStyle(Color.hud)
+        }
+    }
+}
+
+struct Background: View {
+    var body: some View {
+        ZStack {
+            Color.bg
+            RadialGradient(colors: [Color.hud.opacity(0.12), .clear], center: .top, startRadius: 0, endRadius: 500)
+            Canvas { ctx, size in
+                var p = Path()
+                stride(from: 0, through: size.width, by: 28).forEach { x in p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: size.height)) }
+                stride(from: 0, through: size.height, by: 28).forEach { y in p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: size.width, y: y)) }
+                ctx.stroke(p, with: .color(Color.hud.opacity(0.035)), lineWidth: 1)
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
+// MARK: - Root
+
+struct ContentView: View {
+    @StateObject private var model = HaloModel()
+
+    var body: some View {
+        TabView {
+            LiveView(model: model, link: model.link)
+                .tabItem { Label("Live", systemImage: "eye") }
+            AskView(model: model, voice: model.voice, brain: model.brain)
+                .tabItem { Label("Ask", systemImage: "mic") }
+            WatchView(model: model)
+                .tabItem { Label("Watch", systemImage: "bell") }
+            SettingsView(model: model, brain: model.brain)
+                .tabItem { Label("Settings", systemImage: "gearshape") }
+        }
+        .tint(.hud)
+        .preferredColorScheme(.dark)
+        .overlay(alignment: .top) { AlertBanner(model: model) }
+    }
+}
+
+struct AlertBanner: View {
+    @ObservedObject var model: HaloModel
+    var body: some View {
+        if let a = model.alert {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.warn)
+                Text("Watch: ").bold().foregroundStyle(Color.warn) + Text("\(a) in view")
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(Color(red: 0.08, green: 0.04, blue: 0.03).opacity(0.95), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.warn))
+            .shadow(color: Color.warn.opacity(0.35), radius: 16)
+            .padding(.top, 6)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .task(id: a) {
+                try? await Task.sleep(for: .seconds(3))
+                withAnimation { model.alert = nil }
+            }
+        }
+    }
+}
+
+struct Header: View {
+    @ObservedObject var link: GlassesLink
+    var body: some View {
+        HStack {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                (Text("HAL").foregroundStyle(.white) + Text("O").foregroundStyle(Color.hud))
+                    .font(.system(size: 20, weight: .light)).tracking(8)
+                Text("LINK").font(.mono(10)).tracking(3).foregroundStyle(Color.mute)
+            }
+            Spacer()
+            HStack(spacing: 7) {
+                Circle().fill(dotColor).frame(width: 8, height: 8).shadow(color: dotColor, radius: 5)
+                Text(link.state.rawValue.uppercased()).font(.mono(11)).tracking(1.5)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .background(Color.panel, in: Capsule())
+            .overlay(Capsule().stroke(Color.hud.opacity(0.15)))
+        }
+    }
+    var dotColor: Color {
+        switch link.state { case .live: .ok; case .linking, .searching: .hud; case .bluetoothOff: .warn; case .offline: .mute }
+    }
+}
+
+// MARK: - Live
+
+struct LiveView: View {
+    @ObservedObject var model: HaloModel
+    @ObservedObject var link: GlassesLink
+    @State private var note = ""
+
+    var body: some View {
+        ZStack {
+            Background()
+            ScrollView {
+                VStack(spacing: 12) {
+                    Header(link: link)
+                    corePanel
+                    visionPanel
+                    displayPanel
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label2(text: "Send to display")
+                        HStack {
+                            TextField("Show a note on the glasses...", text: $note)
+                                .textFieldStyle(.plain).padding(10)
+                                .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+                                .onSubmit { model.sendNote(note); note = "" }
+                            HudButton(title: "Send") { model.sendNote(note); note = "" }
+                        }
+                    }.panel()
+                }
+                .padding(14)
+            }
+        }
+    }
+
+    var corePanel: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 14) {
+                LinkRing(state: link.state)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(.headline)
+                    Text(subtitle).font(.footnote).foregroundStyle(Color.mute)
+                    if link.state == .live || link.state == .linking || link.state == .searching {
+                        HudButton(title: "Disconnect", ghost: true) { link.disconnect() }
+                    } else {
+                        HudButton(title: "Connect glasses") { link.connect() }.disabled(link.state == .bluetoothOff)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 6) {
+                Stat(value: String(format: "%.1f", link.fps), label: "fps")
+                Stat(value: link.frameKB > 0 ? String(format: "%.1f", link.frameKB) : "–", label: "kb")
+                Stat(value: "\(model.detections.count)", label: "objects")
+                Stat(value: link.hasVoice ? "on" : "–", label: "voice")
+            }
+        }.panel()
+    }
+    var title: String {
+        switch link.state { case .live: "Glasses linked"; case .linking: "Linking..."; case .searching: "Searching for HALO..."; case .bluetoothOff: "Bluetooth is off"; case .offline: "Glasses offline" }
+    }
+    var subtitle: String {
+        switch link.state {
+        case .live: link.hasVoice ? "Camera, display, touch, voice, speaker" : "Camera, display, touch"
+        case .bluetoothOff: "Turn on Bluetooth in Control Center."
+        case .searching: "Make sure the glasses are on and nearby."
+        default: "Tap connect. HALO reconnects by itself if the link drops."
+        }
+    }
+
+    var visionPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label2(text: "Vision feed", trailing: link.state == .live ? String(format: "%.1f fps", link.fps) : "")
+            VisionFeed(frame: model.frame, detections: model.detections, watch: model.watch, live: link.state == .live)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if model.detections.isEmpty {
+                        Chip(text: link.state == .live ? "scanning..." : "no feed", muted: true)
+                    }
+                    ForEach(model.detections) { d in
+                        Chip(text: "\(d.label) \(Int(d.confidence * 100))%", warn: model.watch.contains { d.label.contains($0) })
+                    }
+                }
+            }
+        }.panel()
+    }
+
+    var displayPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label2(text: "Glasses display", trailing: "mirror")
+            Text(model.display)
+                .font(.mono(13, .regular))
+                .foregroundStyle(Color(red: 0.62, green: 0.91, blue: 1))
+                .shadow(color: Color.hud.opacity(0.7), radius: 6)
+                .lineLimit(6)
+                .frame(width: 256, height: 128, alignment: .topLeading)
+                .padding(10)
+                .background(Color.black, in: RoundedRectangle(cornerRadius: 6))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .background(RadialGradient(colors: [Color.hud.opacity(0.10), .black.opacity(0.6)], center: .top, startRadius: 0, endRadius: 260),
+                            in: RoundedRectangle(cornerRadius: 40))
+                .overlay(RoundedRectangle(cornerRadius: 40).stroke(Color.hud.opacity(0.3)))
+            Text("Touch pad: tap = \"What am I looking at?\" · hold and talk = ask anything").font(.caption).foregroundStyle(Color.mute)
+        }.panel()
+    }
+}
+
+struct LinkRing: View {
+    let state: GlassesLink.State
+    @State private var spin = false
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.hud.opacity(0.12), lineWidth: 2)
+            Group {
+                Circle().trim(from: 0, to: 0.22).stroke(Color.hud, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                Circle().inset(by: 8).stroke(Color.hud.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 8]))
+            }
+            .rotationEffect(.degrees(spin ? 360 : 0))
+            .animation(.linear(duration: state == .live ? 8 : 1.2).repeatForever(autoreverses: false), value: spin)
+            Image(systemName: "eyeglasses").font(.system(size: 26)).foregroundStyle(Color.hud2)
+        }
+        .frame(width: 88, height: 88)
+        .opacity(state == .offline || state == .bluetoothOff ? 0.6 : 1)
+        .onAppear { spin = true }
+    }
+}
+
+struct VisionFeed: View {
+    let frame: UIImage?
+    let detections: [Detection]
+    let watch: Set<String>
+    let live: Bool
+    @State private var scan: CGFloat = -0.4
+    @State private var showScan = false
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                Color.black
+                if let frame {
+                    Image(uiImage: frame).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.height).clipped()
+                } else {
+                    Text("No feed yet.\nConnect the glasses to see what they see.")
+                        .font(.footnote).foregroundStyle(Color.mute).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                ForEach(detections.filter { $0.box != nil }) { d in
+                    let r = d.box!
+                    let color: Color = watch.contains { d.label.contains($0) } ? .warn : .hud2
+                    Brackets().stroke(color, lineWidth: 2).shadow(color: color, radius: 4)
+                        .frame(width: r.width * geo.size.width, height: r.height * geo.size.height)
+                        .overlay(alignment: .topLeading) {
+                            Text("\(d.label.uppercased()) \(Int(d.confidence * 100))").font(.mono(10)).foregroundStyle(color)
+                                .padding(.horizontal, 4).background(Color.black.opacity(0.7)).offset(y: -16)
+                        }
+                        .offset(x: r.minX * geo.size.width, y: r.minY * geo.size.height)
+                }
+                if showScan {
+                    LinearGradient(colors: [.clear, Color.hud.opacity(0.1), Color.hud.opacity(0.35)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: geo.size.height * 0.4)
+                        .offset(y: scan * geo.size.height)
+                }
+                Text(live ? "● LIVE" : "STANDBY").font(.mono(10)).foregroundStyle(Color.hud2).padding(10)
+            }
+        }
+        .aspectRatio(4.0 / 3.0, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.hud.opacity(0.2)))
+        .onChange(of: live) { _, isLive in
+            guard isLive else { return }      // one boot scan when the feed starts
+            scan = -0.4; showScan = true
+            withAnimation(.easeInOut(duration: 1.4)) { scan = 1.0 } completion: { showScan = false }
+        }
+    }
+}
+
+struct Brackets: Shape {
+    func path(in r: CGRect) -> Path {
+        let k = min(16, r.width / 3, r.height / 3)
+        var p = Path()
+        for (x, y, sx, sy) in [(r.minX, r.minY, 1.0, 1.0), (r.maxX, r.minY, -1.0, 1.0), (r.minX, r.maxY, 1.0, -1.0), (r.maxX, r.maxY, -1.0, -1.0)] {
+            p.move(to: CGPoint(x: x, y: y + k * sy)); p.addLine(to: CGPoint(x: x, y: y)); p.addLine(to: CGPoint(x: x + k * sx, y: y))
+        }
+        return p
+    }
+}
+
+struct Stat: View {
+    let value: String; let label: String
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(value).font(.mono(15)).foregroundStyle(Color.hud2).monospacedDigit()
+            Text(label.uppercased()).font(.mono(9)).tracking(1.5).foregroundStyle(Color.mute)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 8)
+        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.hud.opacity(0.12)))
+    }
+}
+
+struct Chip: View {
+    let text: String; var warn = false; var muted = false
+    var body: some View {
+        Text(text).font(.mono(12)).padding(.horizontal, 10).padding(.vertical, 4)
+            .foregroundStyle(warn ? Color.warn : muted ? Color.mute : Color.hud2)
+            .background((warn ? Color.warn : Color.hud).opacity(muted ? 0 : 0.08), in: Capsule())
+            .overlay(Capsule().stroke(warn ? Color.warn : Color.hud.opacity(muted ? 0.15 : 0.35)))
+    }
+}
+
+struct HudButton: View {
+    let title: String; var ghost = false; let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .foregroundStyle(ghost ? Color.white : Color.hud2)
+                .background(ghost ? AnyShapeStyle(Color.clear) : AnyShapeStyle(LinearGradient(colors: [Color.hud.opacity(0.18), Color.hud.opacity(0.06)], startPoint: .top, endPoint: .bottom)),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.hud.opacity(ghost ? 0.15 : 0.35)))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Ask
+
+struct AskView: View {
+    @ObservedObject var model: HaloModel
+    @ObservedObject var voice: Voice
+    @ObservedObject var brain: Brain
+    @State private var question = ""
+    @State private var pressing = false
+    private let quick = ["What am I looking at?", "Describe the scene", "What did I see earlier?", "What time is it?", "How many people are here?", "Repeat"]
+
+    var body: some View {
+        ZStack {
+            Background()
+            ScrollView {
+                VStack(spacing: 12) {
+                    VStack(spacing: 14) {
+                        orb
+                        Text(stateText).font(.mono(11.5)).foregroundStyle(Color.mute).frame(minHeight: 18)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(quick, id: \.self) { q in
+                                    Button(q) { model.ask(q) }
+                                        .font(.footnote).padding(.horizontal, 12).padding(.vertical, 7)
+                                        .background(Color.white.opacity(0.04), in: Capsule())
+                                        .overlay(Capsule().stroke(Color.hud.opacity(0.15)))
+                                        .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        HStack {
+                            TextField("Type a question...", text: $question)
+                                .textFieldStyle(.plain).padding(10)
+                                .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+                                .onSubmit(send)
+                            HudButton(title: "Ask", action: send)
+                        }
+                    }.panel()
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack { Label2(text: "Conversation"); Button("Clear") { model.clearConversation() }.font(.mono(11)) }
+                        if model.messages.isEmpty {
+                            Text("No questions yet").font(.mono(11)).foregroundStyle(Color.mute).frame(maxWidth: .infinity)
+                        }
+                        ForEach(model.messages.reversed()) { m in Bubble(message: m) }
+                    }.panel()
+                }
+                .padding(14)
+            }
+        }
+    }
+
+    var stateText: String {
+        if model.listening { return "Listening... release to send" }
+        if model.thinking { return "Thinking on-device..." }
+        if !voice.authorized { return "Allow microphone and speech to talk" }
+        return brain.aiReady ? "Apple Intelligence ready · on-device" : "Built-in answers"
+    }
+
+    var orb: some View {
+        ZStack {
+            if pressing {
+                Circle().stroke(Color.hud, lineWidth: 1).frame(width: 160, height: 160)
+                    .scaleEffect(pressing ? 1.15 : 0.9).opacity(pressing ? 0 : 0.9)
+                    .animation(.easeOut(duration: 1.2).repeatForever(autoreverses: false), value: pressing)
+            }
+            Circle()
+                .fill(RadialGradient(colors: [Color.hud.opacity(0.30), Color.hud.opacity(0.05), .clear], center: .init(x: 0.5, y: 0.4), startRadius: 0, endRadius: 80))
+                .overlay(Circle().stroke(Color.hud.opacity(0.35)))
+                .shadow(color: Color.hud.opacity(pressing ? 0.5 : 0.2), radius: pressing ? 36 : 20)
+                .frame(width: 132, height: 132)
+                .scaleEffect(pressing ? 1.06 : 1)
+            Text(pressing ? "LISTENING" : "HOLD\nTO TALK").font(.mono(12, .semibold)).tracking(2).multilineTextAlignment(.center).foregroundStyle(Color.hud2)
+        }
+        .frame(height: 170)
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in if !pressing { withAnimation { pressing = true }; model.startTalking() } }
+            .onEnded { _ in withAnimation { pressing = false }; model.stopTalking() })
+        .accessibilityLabel("Hold to talk")
+    }
+
+    func send() { model.ask(question); question = "" }
+}
+
+struct Bubble: View {
+    let message: Message
+    var body: some View {
+        HStack {
+            if message.who == .you { Spacer(minLength: 40) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(message.text).font(.subheadline)
+                Text(message.time.formatted(date: .omitted, time: .shortened)).font(.mono(9.5)).foregroundStyle(Color.mute)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(message.who == .you ? Color(red: 0.89, green: 0.77, blue: 0.55).opacity(0.12) : Color.hud.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(message.who == .you ? Color(red: 0.89, green: 0.77, blue: 0.55).opacity(0.25) : Color.hud.opacity(0.3)))
+            if message.who != .you { Spacer(minLength: 40) }
+        }
+    }
+}
+
+// MARK: - Watch
+
+struct WatchView: View {
+    @ObservedObject var model: HaloModel
+    var body: some View {
+        ZStack {
+            Background()
+            ScrollView {
+                VStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label2(text: "Alert me when I see", trailing: "\(model.watch.count) on")
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 6)], spacing: 6) {
+                            ForEach(HaloModel.watchable, id: \.self) { item in
+                                let on = model.watch.contains(item)
+                                Button(item) { if on { model.watch.remove(item) } else { model.watch.insert(item) } }
+                                    .font(.mono(12)).frame(maxWidth: .infinity).padding(.vertical, 7)
+                                    .foregroundStyle(on ? Color.black : Color.mute)
+                                    .background(on ? Color.warn : Color.clear, in: Capsule())
+                                    .overlay(Capsule().stroke(on ? Color.warn : Color.hud.opacity(0.15)))
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                        Text("When something on this list comes into view, HALO buzzes your phone and shows it on the glasses.")
+                            .font(.caption).foregroundStyle(Color.mute)
+                    }.panel()
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack { Label2(text: "Seen this session"); Button("Clear") { model.clearMemory() }.font(.mono(11)) }
+                        let rows = model.seenRows
+                        if rows.isEmpty { Text("Nothing seen yet").font(.mono(11)).foregroundStyle(Color.mute) }
+                        ForEach(rows) { row in
+                            HStack {
+                                Text(row.id.capitalized).fontWeight(.medium)
+                                Spacer()
+                                Text("×\(row.count)").font(.mono(12)).foregroundStyle(Color.hud2)
+                                Text(Brain.ago(row.last)).font(.mono(11)).foregroundStyle(Color.mute).frame(width: 70, alignment: .trailing)
+                            }
+                            .padding(10)
+                            .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.hud.opacity(0.12)))
+                        }
+                        Text("Kept only while the app is open. Nothing is saved or uploaded.").font(.caption).foregroundStyle(Color.mute)
+                    }.panel()
+                }
+                .padding(14)
+            }
+        }
+    }
+}
+
+// MARK: - Settings
+
+struct SettingsView: View {
+    @ObservedObject var model: HaloModel
+    @ObservedObject var brain: Brain
+    var body: some View {
+        ZStack {
+            Background()
+            ScrollView {
+                VStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label2(text: "Answers", trailing: brain.aiReady ? "on-device" : "built-in")
+                        Text(brain.status).font(.footnote)
+                        Text("Everyday questions (time, date, what's in view, counting, what you saw earlier, simple maths) are answered instantly. Everything else goes to Apple's on-device model: free, private, no download.")
+                            .font(.caption).foregroundStyle(Color.mute)
+                        HudButton(title: "Check again", ghost: true) { brain.refresh() }
+                    }.panel()
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label2(text: "Voice")
+                        Toggle(isOn: $model.speakOnGlasses) {
+                            VStack(alignment: .leading) { Text("Speak answers on the glasses"); Text("Robot voice, volume capped for privacy").font(.caption).foregroundStyle(Color.mute) }
+                        }
+                        Toggle(isOn: $model.speakOnPhone) {
+                            VStack(alignment: .leading) { Text("Speak answers on the phone"); Text("Natural voice, through the speaker or earbuds").font(.caption).foregroundStyle(Color.mute) }
+                        }
+                    }.panel()
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label2(text: "Privacy")
+                        Text("Camera frames are analysed on this iPhone and discarded. Nothing is recorded. Speech is turned into text on the phone when the iPhone supports it, and answers come from Apple's on-device model, so nothing leaves the phone.")
+                            .font(.caption).foregroundStyle(Color.mute)
+                    }.panel()
+                }
+                .padding(14)
+            }
+        }
+    }
+}
