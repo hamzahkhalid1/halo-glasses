@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HALO — AR Glasses HUD Prototype</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<style>
+  :root { --hud:#4fe3ff; --hud-dim:rgba(79,227,255,.35); --warn:#ffb547; --bg:#020a10; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--hud);
+    font-family:"Segoe UI", "Consolas", monospace; overflow:hidden; }
+  #stage { position:relative; width:100vw; height:100vh; }
+  video, canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  video { filter:saturate(.7) brightness(.85) contrast(1.1); }
+  #overlay { pointer-events:none; }
+  .panel { position:absolute; background:rgba(2,20,30,.55); border:1px solid var(--hud-dim);
+    backdrop-filter:blur(4px); padding:10px 14px; font-size:13px; letter-spacing:.06em; }
+  .panel h3 { margin:0 0 6px; font-size:11px; font-weight:600; opacity:.7; text-transform:uppercase; letter-spacing:.2em; }
+  #status { top:16px; left:16px; min-width:220px; }
+  #status .big { font-size:28px; font-weight:300; }
+  #objects { top:16px; right:16px; width:220px; max-height:45vh; overflow:hidden; }
+  #objects li { list-style:none; display:flex; justify-content:space-between; padding:2px 0; }
+  #objects ul { margin:0; padding:0; }
+  #assistant { left:50%; bottom:16px; transform:translateX(-50%); width:min(720px, 92vw); }
+  #log { max-height:22vh; overflow-y:auto; font-size:14px; line-height:1.45; margin-bottom:8px; }
+  #log .you { color:#cfefff; opacity:.8; }
+  #log .ai { color:var(--hud); }
+  #log .sys { color:var(--warn); font-size:12px; }
+  #controls { display:flex; gap:8px; }
+  #controls input { flex:1; background:transparent; border:1px solid var(--hud-dim); color:var(--hud);
+    padding:8px 10px; font:inherit; outline:none; }
+  button { background:transparent; border:1px solid var(--hud); color:var(--hud); padding:8px 14px;
+    font:inherit; cursor:pointer; letter-spacing:.1em; }
+  button:hover { background:rgba(79,227,255,.12); }
+  button.live { background:var(--hud); color:var(--bg); }
+  #start { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:18px; background:var(--bg); z-index:10; text-align:center; padding:20px; }
+  #start h1 { font-weight:200; letter-spacing:.5em; margin:0; font-size:48px; }
+  #start p { max-width:520px; opacity:.7; line-height:1.5; }
+  #settings { top:50%; right:16px; transform:translateY(-50%); width:260px; display:none; }
+  #settings label { display:block; font-size:11px; opacity:.7; margin:6px 0 2px; }
+  #settings input { width:100%; background:transparent; border:1px solid var(--hud-dim); color:var(--hud); padding:6px; font:inherit; }
+  #gear { position:absolute; bottom:16px; right:16px; }
+  .scan { position:absolute; left:0; right:0; height:2px; background:linear-gradient(90deg,transparent,var(--hud),transparent);
+    opacity:.25; animation:scan 4s linear infinite; pointer-events:none; }
+  @keyframes scan { from { top:0 } to { top:100% } }
+
+  /* ---- safe areas (phone notches) ---- */
+  #status  { top:max(16px, env(safe-area-inset-top)); left:max(16px, env(safe-area-inset-left)); }
+  #objects { top:max(16px, env(safe-area-inset-top)); right:max(16px, env(safe-area-inset-right)); }
+  #assistant { bottom:max(16px, env(safe-area-inset-bottom)); }
+  #gear { bottom:auto; top:calc(max(16px, env(safe-area-inset-top)) + 120px); left:max(16px, env(safe-area-inset-left)); right:auto; }
+  #net { display:none; color:var(--warn); margin-top:4px; }
+  body.offline #net { display:block; }
+
+  /* ---- phone layout ---- */
+  @media (max-width: 640px) {
+    .panel { padding:8px 10px; font-size:12px; }
+    #status { min-width:0; }
+    #status .big { font-size:20px; }
+    #objects { width:150px; max-height:30vh; }
+    #assistant { width:auto; left:max(8px, env(safe-area-inset-left)); right:max(8px, env(safe-area-inset-right)); transform:none; }
+    #log { max-height:18vh; font-size:13px; }
+    #controls button { padding:8px 10px; }
+    #settings { top:auto; bottom:calc(max(16px, env(safe-area-inset-bottom)) + 150px); transform:none; left:8px; right:8px; width:auto; }
+    #start h1 { font-size:34px; }
+  }
+
+  /* ---- outdoor mode: high contrast for sunlight ---- */
+  body.outdoor { --hud:#9ff6ff; --hud-dim:rgba(159,246,255,.8); }
+  body.outdoor .panel { background:rgba(0,0,0,.82); border-width:2px; font-weight:600; }
+  body.outdoor #log { font-size:17px; }
+  body.outdoor #status .big { font-weight:600; }
+  body.outdoor video { filter:brightness(.6) contrast(1.2); }
+  body.outdoor .scan { display:none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="overlay"></canvas>
+  <div class="scan"></div>
+
+  <div class="panel" id="status">
+    <h3>HALO · System</h3>
+    <div class="big" id="clock">--:--</div>
+    <div id="date">—</div>
+    <div id="fps" style="margin-top:6px;opacity:.7">VISION: offline</div>
+    <div id="net">NO SIGNAL · vision still works</div>
+  </div>
+
+  <div class="panel" id="objects">
+    <h3>In view</h3>
+    <ul id="objList"><li>—</li></ul>
+  </div>
+
+  <div class="panel" id="assistant">
+    <h3>Assistant — say "Halo, …" or type</h3>
+    <div id="log"></div>
+    <div id="controls">
+      <button id="mic">🎙 LISTEN</button>
+      <input id="text" placeholder="Ask something… (e.g. what do you see?)">
+      <button id="send">SEND</button>
+    </div>
+  </div>
+
+  <div class="panel" id="settings">
+    <h3>Settings</h3>
+    <label>Claude API key (optional — enables real AI answers)</label>
+    <input id="apiKey" type="password" placeholder="sk-ant-…">
+    <label>Model</label>
+    <input id="model" value="claude-haiku-5-5">
+    <label><input type="checkbox" id="speak" checked style="width:auto"> Speak replies aloud</label>
+    <label><input type="checkbox" id="outdoor" style="width:auto"> Outdoor mode (high contrast for sunlight)</label>
+    <p style="font-size:11px;opacity:.6">Key is stored only in this browser (localStorage) and sent only to api.anthropic.com.</p>
+  </div>
+  <button id="gear">⚙</button>
+
+  <div id="start">
+    <h1>HALO</h1>
+    <p>AR glasses HUD prototype. Uses your camera for on-device object detection and your mic for voice commands. Nothing leaves your machine unless you add an API key.</p>
+    <button id="boot">INITIALIZE</button>
+    <a href="model.html" style="color:var(--hud);opacity:.7;font-size:13px">View the glasses 3D model →</a>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const video = $('video'), canvas = $('overlay'), ctx = canvas.getContext('2d');
+let model = null, detections = [], lastFrame = performance.now(), fps = 0;
+const history = [];
+
+// ---------- settings ----------
+$('apiKey').value = localStorage.getItem('halo_key') || '';
+$('model').value = localStorage.getItem('halo_model') || 'claude-haiku-5-5';
+$('apiKey').onchange = e => localStorage.setItem('halo_key', e.target.value.trim());
+$('model').onchange = e => localStorage.setItem('halo_model', e.target.value.trim());
+const store = { get:k => { try { return localStorage.getItem(k); } catch { return null; } },
+                set:(k,v) => { try { localStorage.setItem(k,v); } catch {} } };
+$('outdoor').checked = store.get('halo_outdoor') === '1';
+document.body.classList.toggle('outdoor', $('outdoor').checked);
+$('outdoor').onchange = e => { document.body.classList.toggle('outdoor', e.target.checked); store.set('halo_outdoor', e.target.checked ? '1' : '0'); };
+
+// signal indicator
+const updateNet = () => document.body.classList.toggle('offline', !navigator.onLine);
+addEventListener('online', updateNet); addEventListener('offline', updateNet); updateNet();
+
+// keep the phone screen on while the HUD runs
+let wakeLock = null;
+async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && video.srcObject) keepAwake(); });
+
+$('gear').onclick =() => { const s = $('settings').style; s.display = s.display === 'block' ? 'none' : 'block'; };
+
+// ---------- clock ----------
+setInterval(() => {
+  const d = new Date();
+  $('clock').textContent = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  $('date').textContent = d.toLocaleDateString([], {weekday:'long', month:'short', day:'numeric'});
+}, 500);
+
+// ---------- boot ----------
+$('boot').onclick = async () => {
+  $('boot').textContent = 'BOOTING…';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment', width:1280, height:720 }, audio:false });
+    video.srcObject = stream;
+    await video.play();
+  } catch (e) {
+    $('boot').textContent = 'CAMERA BLOCKED — allow access and retry';
+    return;
+  }
+  $('start').style.display = 'none';
+  keepAwake();
+  log('sys', 'Loading vision model…');
+  model = await cocoSsd.load({ base:'lite_mobilenet_v2' });
+  log('sys', 'Vision online. Press LISTEN or type a question.');
+  detectLoop();
+  drawLoop();
+};
+
+// ---------- vision ----------
+async function detectLoop() {
+  if (video.readyState >= 2) {
+    detections = await model.detect(video, 20, 0.5);
+    const now = performance.now(); fps = 1000 / (now - lastFrame); lastFrame = now;
+    $('fps').textContent = `VISION: ${fps.toFixed(1)} fps · ${detections.length} objects`;
+    renderList();
+  }
+  setTimeout(detectLoop, 60);
+}
+
+function renderList() {
+  const counts = {};
+  detections.forEach(d => counts[d.class] = (counts[d.class] || 0) + 1);
+  const items = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+  $('objList').innerHTML = items.length
+    ? items.map(([c,n]) => `<li><span>${c.toUpperCase()}</span><span>×${n}</span></li>`).join('')
+    : '<li>—</li>';
+}
+
+// map video coords -> canvas coords (object-fit: cover)
+function mapBox([x,y,w,h]) {
+  const vw = video.videoWidth, vh = video.videoHeight, cw = canvas.width, ch = canvas.height;
+  const s = Math.max(cw/vw, ch/vh), ox = (cw - vw*s)/2, oy = (ch - vh*s)/2;
+  return [x*s+ox, y*s+oy, w*s, h*s];
+}
+
+function bracket(x,y,w,h,len) {
+  ctx.beginPath();
+  ctx.moveTo(x,y+len); ctx.lineTo(x,y); ctx.lineTo(x+len,y);
+  ctx.moveTo(x+w-len,y); ctx.lineTo(x+w,y); ctx.lineTo(x+w,y+len);
+  ctx.moveTo(x+w,y+h-len); ctx.lineTo(x+w,y+h); ctx.lineTo(x+w-len,y+h);
+  ctx.moveTo(x+len,y+h); ctx.lineTo(x,y+h); ctx.lineTo(x,y+h-len);
+  ctx.stroke();
+}
+
+function drawLoop() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const t = performance.now()/1000;
+
+  // center reticle
+  const cx = canvas.width/2, cy = canvas.height/2, r = 40*dpr;
+  ctx.strokeStyle = 'rgba(79,227,255,.5)'; ctx.lineWidth = 1.5*dpr;
+  ctx.beginPath(); ctx.arc(cx,cy,r, t%(Math.PI*2), t%(Math.PI*2)+Math.PI*1.4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx-8*dpr,cy); ctx.lineTo(cx+8*dpr,cy); ctx.moveTo(cx,cy-8*dpr); ctx.lineTo(cx,cy+8*dpr); ctx.stroke();
+
+  // detections
+  ctx.font = `${12*dpr}px Consolas, monospace`;
+  detections.forEach(d => {
+    const [x,y,w,h] = mapBox(d.bbox).map(v => v);
+    ctx.strokeStyle = '#4fe3ff'; ctx.lineWidth = 2*dpr;
+    bracket(x,y,w,h, Math.min(w,h)*0.2);
+    const label = `${d.class.toUpperCase()}  ${(d.score*100).toFixed(0)}%`;
+    const tw = ctx.measureText(label).width + 12*dpr;
+    ctx.fillStyle = 'rgba(2,20,30,.7)'; ctx.fillRect(x, y-20*dpr, tw, 18*dpr);
+    ctx.fillStyle = '#4fe3ff'; ctx.fillText(label, x+6*dpr, y-6*dpr);
+  });
+  requestAnimationFrame(drawLoop);
+}
+
+// ---------- assistant ----------
+function log(who, text) {
+  const div = document.createElement('div');
+  div.className = who;
+  div.textContent = (who === 'you' ? '› ' : who === 'ai' ? 'HALO: ' : '') + text;
+  $('log').appendChild(div); $('log').scrollTop = 1e9;
+}
+
+function say(text) {
+  log('ai', text);
+  if ($('speak').checked && 'speechSynthesis' in window) {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u);
+  }
+}
+
+function sceneSummary() {
+  if (!detections.length) return 'nothing recognisable';
+  const counts = {};
+  detections.forEach(d => counts[d.class] = (counts[d.class] || 0) + 1);
+  return Object.entries(counts).map(([c,n]) => n > 1 ? `${n} ${c}s` : `a ${c}`).join(', ');
+}
+
+function localAnswer(q) {
+  const s = q.toLowerCase();
+  if (/what (do|can) you see|what's in front|scan|look/.test(s)) return `I can see ${sceneSummary()}.`;
+  if (/time/.test(s)) return `It's ${new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}.`;
+  if (/date|day/.test(s)) return `Today is ${new Date().toLocaleDateString([], {weekday:'long', month:'long', day:'numeric'})}.`;
+  if (/how many/.test(s)) return `I'm tracking ${detections.length} object${detections.length===1?'':'s'}.`;
+  if (/hello|hi\b|hey/.test(s)) return 'Online and ready.';
+  return null;
+}
+
+async function ask(q) {
+  q = q.replace(/^\s*(hey\s+)?halo[,\s]*/i, '').trim();
+  if (!q) return;
+  log('you', q);
+  const key = $('apiKey').value.trim();
+  if (key && !navigator.onLine) {
+    say(localAnswer(q) || 'No signal right now. I can still tell you what I see, the time, or the date.');
+    return;
+  }
+  if (!key) {
+    say(localAnswer(q) || 'Offline mode: I can tell you what I see, the time, or the date. Add a Claude API key in ⚙ for full answers.');
+    return;
+  }
+  history.push({ role:'user', content:q });
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{
+        'content-type':'application/json',
+        'x-api-key':key,
+        'anthropic-version':'2023-06-01',
+        'anthropic-dangerous-direct-browser-access':'true'
+      },
+      body: JSON.stringify({
+        model: $('model').value.trim() || 'claude-haiku-5-5',
+        max_tokens: 300,
+        system: `You are HALO, an assistant running on a pair of AR smart glasses. Replies are shown on a small HUD and spoken aloud, so answer in 1-3 short sentences, no markdown. Current time: ${new Date().toString()}. The wearer's camera currently detects: ${sceneSummary()}.`,
+        messages: history.slice(-10)
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || res.status);
+    const text = data.content.filter(b => b.type === 'text').map(b => b.text).join(' ');
+    history.push({ role:'assistant', content:text });
+    say(text);
+  } catch (e) {
+    history.pop();
+    log('sys', 'AI error: ' + e.message);
+    const fallback = localAnswer(q); if (fallback) say(fallback);
+  }
+}
+
+$('send').onclick = () => { ask($('text').value); $('text').value = ''; };
+$('text').onkeydown = e => { if (e.key === 'Enter') $('send').click(); };
+
+// voice input
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+if (SR) {
+  rec = new SR(); rec.lang = 'en-US'; rec.interimResults = false; rec.continuous = false;
+  rec.onresult = e => ask(e.results[0][0].transcript);
+  rec.onend = () => { listening = false; $('mic').classList.remove('live'); $('mic').textContent = '🎙 LISTEN'; };
+  rec.onerror = e => log('sys', 'Mic: ' + e.error);
+}
+$('mic').onclick = () => {
+  if (!rec) return log('sys', 'Voice input needs Chrome or Edge.');
+  if (listening) return rec.stop();
+  listening = true; $('mic').classList.add('live'); $('mic').textContent = '● LISTENING';
+  rec.start();
+};
+document.addEventListener('keydown', e => { if (e.code === 'Space' && document.activeElement !== $('text')) { e.preventDefault(); $('mic').click(); } });
+</script>
+</body>
+</html>
