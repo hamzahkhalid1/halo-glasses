@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HALO iPhone app · preview</title>
+<style>
+:root{
+  --hud:#5ee6ff; --hud2:#a6f5ff; --bg:#05080b; --panel:#0e161c; --mute:#80999f; --warn:#ff8a6b; --ok:#6effb3;
+  --sf:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#1a1d21;font-family:var(--sf);color:#fff;display:flex;flex-direction:column;align-items:center;gap:14px;padding:22px 10px 30px}
+.note{font-size:13px;color:#9aa;text-align:center;max-width:420px;line-height:1.45}
+.note b{color:#cfe}
+/* phone */
+.phone{width:390px;height:844px;border-radius:56px;background:#000;padding:12px;box-shadow:0 0 0 2px #3a3f45,0 0 0 6px #15181b,0 30px 80px rgba(0,0,0,.6);flex:none}
+.screen{position:relative;width:100%;height:100%;border-radius:44px;overflow:hidden;background:var(--bg)}
+@media (max-width:430px){
+  body{padding:0;background:var(--bg)} .note{display:none}
+  .phone{width:100vw;height:100dvh;border-radius:0;padding:0;box-shadow:none}
+  .screen{border-radius:0}
+}
+.bgfx{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(500px 500px at 50% 0,rgba(94,230,255,.12),transparent 70%),
+  repeating-linear-gradient(0deg,rgba(94,230,255,.035) 0 1px,transparent 1px 28px),
+  repeating-linear-gradient(90deg,rgba(94,230,255,.035) 0 1px,transparent 1px 28px)}
+.status{position:absolute;top:0;left:0;right:0;height:50px;display:flex;justify-content:space-between;align-items:center;padding:6px 30px 0;font-size:15px;font-weight:600;z-index:5}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:122px;height:35px;border-radius:20px;background:#000;z-index:6}
+.sicons{display:flex;gap:6px;align-items:center}
+.sicons i{display:block;background:#fff;border-radius:2px}
+.views{position:absolute;inset:50px 0 83px 0;overflow-y:auto;scrollbar-width:none}
+.views::-webkit-scrollbar{display:none}
+.view{display:none;padding:14px;flex-direction:column;gap:12px}
+.view.on{display:flex}
+/* tab bar */
+.tabs{position:absolute;left:0;right:0;bottom:0;height:83px;display:flex;justify-content:space-around;padding:7px 8px 0;background:rgba(14,18,22,.82);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:.5px solid rgba(255,255,255,.12);z-index:5}
+.tab{background:none;border:0;color:#8e8e93;display:flex;flex-direction:column;align-items:center;gap:3px;font:500 10px var(--sf);width:72px;cursor:pointer}
+.tab svg{width:26px;height:26px}
+.tab.on{color:var(--hud)}
+.home{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:#fff;z-index:7}
+/* panel */
+.panel{position:relative;background:rgba(14,22,28,.85);border:1px solid rgba(94,230,255,.15);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.panel::before,.panel::after{content:"";position:absolute;width:14px;height:14px;border:1.5px solid rgba(94,230,255,.6)}
+.panel::before{top:0;left:0;border-right:0;border-bottom:0;border-top-left-radius:2px}
+.panel::after{bottom:0;right:0;border-left:0;border-top:0}
+.lab{display:flex;justify-content:space-between;align-items:center;font:500 10.5px var(--mono);letter-spacing:2px;color:var(--mute);text-transform:uppercase}
+.lab span:last-child{color:var(--hud);letter-spacing:1.5px}
+.lab button{background:none;border:0;color:var(--hud);font:500 11px var(--mono);cursor:pointer}
+.mute{color:var(--mute)} .cap{font-size:12px;line-height:1.35;color:var(--mute)} .foot{font-size:13px;line-height:1.35}
+/* header */
+.header{display:flex;justify-content:space-between;align-items:center}
+.logo{display:flex;align-items:baseline;gap:8px}
+.logo b{font-weight:300;font-size:20px;letter-spacing:8px}
+.logo b em{font-style:normal;color:var(--hud)}
+.logo small{font:500 10px var(--mono);letter-spacing:3px;color:var(--mute)}
+.pill{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:99px;background:var(--panel);border:1px solid rgba(94,230,255,.15);font:500 11px var(--mono);letter-spacing:1.5px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+/* core */
+.core{display:flex;gap:14px;align-items:center}
+.ring{position:relative;width:88px;height:88px;flex:none}
+.ring svg{position:absolute;inset:0}
+.ring .spin{animation:spin 8s linear infinite;transform-origin:50% 50%}
+.ring.fast .spin{animation-duration:1.2s}
+.ring.dim{opacity:.6}
+@keyframes spin{to{transform:rotate(360deg)}}
+.core h3{font-size:17px;font-weight:600}
+.core .sub{font-size:13px;color:var(--mute);margin:4px 0 8px}
+.btn{font:600 15px var(--sf);padding:9px 14px;border-radius:10px;color:var(--hud2);background:linear-gradient(rgba(94,230,255,.18),rgba(94,230,255,.06));border:1px solid rgba(94,230,255,.35);cursor:pointer;white-space:nowrap}
+.btn.ghost{background:none;color:#fff;border-color:rgba(94,230,255,.15)}
+.stats{display:flex;gap:6px}
+.stat{flex:1;text-align:center;padding:8px 0;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(94,230,255,.12)}
+.stat b{display:block;font:500 15px var(--mono);color:var(--hud2)}
+.stat small{font:500 9px var(--mono);letter-spacing:1.5px;color:var(--mute)}
+/* feed */
+.feed{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#000;border:1px solid rgba(94,230,255,.2)}
+.feed svg.scene{position:absolute;inset:0;width:100%;height:100%}
+.feed .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;color:var(--mute);padding:20px}
+.feed .tag{position:absolute;top:10px;left:10px;font:500 10px var(--mono);color:var(--hud2)}
+.box{position:absolute;--c:var(--hud2);filter:drop-shadow(0 0 4px var(--c))}
+.box i{position:absolute;width:14px;height:14px;border:2px solid var(--c)}
+.box i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0}
+.box i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0}
+.box i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0}
+.box i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0}
+.box span{position:absolute;top:-16px;left:0;font:500 10px var(--mono);color:var(--c);background:rgba(0,0,0,.7);padding:0 4px;white-space:nowrap}
+.box.warn{--c:var(--warn)}
+.scan{position:absolute;left:0;right:0;height:40%;top:-40%;background:linear-gradient(transparent,rgba(94,230,255,.1),rgba(94,230,255,.35));display:none}
+.scan.go{display:block;animation:scan 1.4s ease-in-out 1 forwards}
+@keyframes scan{to{top:100%}}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;font:500 12px var(--mono);padding:4px 10px;border-radius:99px;color:var(--hud2);background:rgba(94,230,255,.08);border:1px solid rgba(94,230,255,.35)}
+.chip.warn{color:var(--warn);background:rgba(255,138,107,.08);border-color:var(--warn)}
+.chip.muted{color:var(--mute);background:none;border-color:rgba(94,230,255,.15)}
+/* display mirror */
+.lens{padding:16px 0;border-radius:40px;display:flex;justify-content:center;border:1px solid rgba(94,230,255,.3);background:radial-gradient(260px 260px at 50% 0,rgba(94,230,255,.10),rgba(0,0,0,.6))}
+.oled{width:256px;height:128px;box-sizing:content-box;padding:10px;background:#000;border-radius:6px;font:400 13px/1.35 var(--mono);color:#9ee8ff;text-shadow:0 0 6px rgba(94,230,255,.7);white-space:pre-line;overflow:hidden}
+.row{display:flex;gap:8px}
+input.field{flex:1;min-width:0;padding:10px;border-radius:10px;background:rgba(0,0,0,.45);border:0;color:#fff;font:15px var(--sf);outline:none}
+input.field::placeholder{color:#5d6b70}
+/* ask */
+.orbwrap{height:170px;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+.orb{width:132px;height:132px;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font:600 12px var(--mono);letter-spacing:2px;color:var(--hud2);white-space:pre-line;
+  background:radial-gradient(circle at 50% 40%,rgba(94,230,255,.30),rgba(94,230,255,.05) 60%,transparent 80%);border:1px solid rgba(94,230,255,.35);box-shadow:0 0 20px rgba(94,230,255,.2);transition:transform .25s,box-shadow .25s}
+.orbwrap.press .orb{transform:scale(1.06);box-shadow:0 0 36px rgba(94,230,255,.5)}
+.pulse{position:absolute;width:160px;height:160px;border-radius:50%;border:1px solid var(--hud);opacity:0}
+.orbwrap.press .pulse{animation:pulse 1.2s ease-out infinite}
+@keyframes pulse{from{transform:scale(.9);opacity:.9}to{transform:scale(1.15);opacity:0}}
+.state{font:500 11.5px var(--mono);color:var(--mute);text-align:center;min-height:18px}
+.quick{flex:none;font:13px var(--sf);padding:7px 12px;border-radius:99px;background:rgba(255,255,255,.04);border:1px solid rgba(94,230,255,.15);color:#fff;cursor:pointer}
+.msgs{display:flex;flex-direction:column;gap:8px}
+.bub{max-width:80%;padding:8px 12px;border-radius:14px;font-size:15px;line-height:1.3;background:rgba(94,230,255,.08);border:1px solid rgba(94,230,255,.3);align-self:flex-start}
+.bub.you{align-self:flex-end;background:rgba(227,196,140,.12);border-color:rgba(227,196,140,.25)}
+.bub small{display:block;font:500 9.5px var(--mono);color:var(--mute);margin-top:2px}
+/* watch */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.wbtn{font:500 12px var(--mono);padding:7px 0;border-radius:99px;background:none;border:1px solid rgba(94,230,255,.15);color:var(--mute);cursor:pointer}
+.wbtn.on{background:var(--warn);border-color:var(--warn);color:#000}
+.seen{display:flex;align-items:center;gap:8px;padding:10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(94,230,255,.12);font-size:15px;font-weight:500}
+.seen span:first-child{flex:1}
+.seen .n{font:500 12px var(--mono);color:var(--hud2)}
+.seen .t{font:500 11px var(--mono);color:var(--mute);width:70px;text-align:right}
+/* settings */
+.tog{display:flex;align-items:center;gap:12px;font-size:16px}
+.tog div{flex:1}
+.sw{width:51px;height:31px;border-radius:16px;background:#39393d;position:relative;cursor:pointer;flex:none;transition:background .2s;border:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.sw.on{background:var(--hud)}
+.sw.on::after{left:22px}
+/* alert */
+.alert{position:absolute;top:56px;left:50%;transform:translate(-50%,-30px);opacity:0;transition:.35s;z-index:8;display:flex;gap:8px;align-items:center;padding:10px 16px;border-radius:12px;background:rgba(20,10,8,.95);border:1px solid var(--warn);box-shadow:0 0 16px rgba(255,138,107,.35);font-size:15px;white-space:nowrap;pointer-events:none}
+.alert.show{opacity:1;transform:translate(-50%,0)}
+.alert b{color:var(--warn)}
+</style>
+</head>
+<body>
+<p class="note"><b>Preview of the HALO iPhone app.</b> A web copy of the SwiftUI screens, with demo data so you can tap around. The real app looks the same, but it runs on your phone and talks to the glasses.</p>
+
+<div class="phone"><div class="screen">
+  <div class="bgfx"></div>
+  <div class="status"><span id="clock">9:41</span><span class="sicons"><i style="width:3px;height:5px"></i><i style="width:3px;height:7px"></i><i style="width:3px;height:9px"></i><i style="width:3px;height:11px"></i>&nbsp;<i style="width:24px;height:11px;border-radius:3px;opacity:.9"></i></span></div>
+  <div class="island"></div>
+  <div class="alert" id="alert"><span>⚠</span><span><b>Watch: </b><span id="alertText">person in view</span></span></div>
+
+  <div class="views" id="views">
+    <!-- LIVE -->
+    <section class="view on" data-v="live">
+      <div class="header">
+        <div class="logo"><b>HAL<em>O</em></b><small>LINK</small></div>
+        <div class="pill"><span class="dot" id="dot"></span><span id="pillText">OFFLINE</span></div>
+      </div>
+      <div class="panel">
+        <div class="core">
+          <div class="ring dim" id="ring">
+            <svg viewBox="0 0 88 88"><circle cx="44" cy="44" r="43" fill="none" stroke="rgba(94,230,255,.12)" stroke-width="2"/></svg>
+            <svg viewBox="0 0 88 88" class="spin"><circle cx="44" cy="44" r="43" fill="none" stroke="#5ee6ff" stroke-width="2" stroke-linecap="round" stroke-dasharray="59.4 300" transform="rotate(-90 44 44)"/><circle cx="44" cy="44" r="35" fill="none" stroke="rgba(94,230,255,.5)" stroke-dasharray="4 8"/></svg>
+            <svg viewBox="0 0 88 88"><g fill="none" stroke="#a6f5ff" stroke-width="2.2" stroke-linecap="round"><rect x="24" y="40" width="16" height="11" rx="4"/><rect x="48" y="40" width="16" height="11" rx="4"/><path d="M40 44q4-3 8 0M24 42l-4-5M64 42l4-5"/></g></svg>
+          </div>
+          <div>
+            <h3 id="coreTitle">Glasses offline</h3>
+            <p class="sub" id="coreSub">Tap connect. HALO reconnects by itself if the link drops.</p>
+            <button class="btn" id="connBtn">Connect glasses</button>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><b id="sFps">0.0</b><small>FPS</small></div>
+          <div class="stat"><b id="sKb">–</b><small>KB</small></div>
+          <div class="stat"><b id="sObj">0</b><small>OBJECTS</small></div>
+          <div class="stat"><b id="sVoice">–</b><small>VOICE</small></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="lab"><span>Vision feed</span><span id="fpsLab"></span></div>
+        <div class="feed" id="feed">
+          <div class="empty" id="empty">No feed yet.<br>Connect the glasses to see what they see.</div>
+          <svg class="scene" id="scene" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" style="display:none">
+            <defs>
+              <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d93a8"/><stop offset="1" stop-color="#c9c2b4"/></linearGradient>
+              <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b4f55"/><stop offset="1" stop-color="#2a2c30"/></linearGradient>
+            </defs>
+            <rect width="400" height="170" fill="url(#sky)"/>
+            <rect x="0" y="40" width="80" height="140" fill="#5c5650"/><rect x="80" y="70" width="70" height="110" fill="#6e665d"/>
+            <rect x="290" y="30" width="110" height="150" fill="#57524d"/><rect x="250" y="80" width="45" height="100" fill="#7a7066"/>
+            <g fill="#e9d9a8" opacity=".55"><rect x="12" y="60" width="14" height="18"/><rect x="40" y="60" width="14" height="18"/><rect x="12" y="95" width="14" height="18"/><rect x="40" y="95" width="14" height="18"/><rect x="305" y="50" width="16" height="20"/><rect x="335" y="50" width="16" height="20"/><rect x="365" y="50" width="16" height="20"/><rect x="305" y="90" width="16" height="20"/><rect x="335" y="90" width="16" height="20"/><rect x="365" y="90" width="16" height="20"/></g>
+            <rect y="170" width="400" height="130" fill="url(#road)"/>
+            <rect y="170" width="400" height="12" fill="#8a8579"/>
+            <g fill="#d8d3c4" opacity=".7"><rect x="40" y="245" width="50" height="6"/><rect x="150" y="245" width="50" height="6"/><rect x="260" y="245" width="50" height="6"/></g>
+            <!-- car -->
+            <g transform="translate(212 150)"><path d="M6 32h104v-12l-14-4-12-14h-46l-16 16-16 4z" fill="#9b2a2a"/><path d="M36 6h40l10 12h-60z" fill="#25313c"/><circle cx="28" cy="34" r="9" fill="#111"/><circle cx="88" cy="34" r="9" fill="#111"/></g>
+            <!-- person -->
+            <g transform="translate(128 92)"><circle cx="20" cy="10" r="10" fill="#d2a07c"/><path d="M6 24q14-6 28 0l3 48h-34z" fill="#2c4a6e"/><path d="M8 72h10l-1 46h-9zM22 72h10l1 46h-9z" fill="#262a33"/></g>
+            <!-- bicycle -->
+            <g transform="translate(28 196)" fill="none" stroke="#222" stroke-width="4"><circle cx="18" cy="38" r="17"/><circle cx="82" cy="38" r="17"/><path d="M18 38l22-26h30l12 26M40 12l14 26h28M36 4h10M70 12l-4-10h10" stroke="#1e6b8a"/></g>
+          </svg>
+          <div id="boxes"></div>
+          <div class="scan" id="scan"></div>
+          <div class="tag" id="tag">STANDBY</div>
+        </div>
+        <div class="chips" id="chips"><span class="chip muted">no feed</span></div>
+      </div>
+      <div class="panel">
+        <div class="lab"><span>Glasses display</span><span>mirror</span></div>
+        <div class="lens"><div class="oled" id="oled">HALO
+ready</div></div>
+        <p class="cap">Touch pad: tap = "What am I looking at?" · hold and talk = ask anything</p>
+      </div>
+      <div class="panel">
+        <div class="lab"><span>Send to display</span><span></span></div>
+        <div class="row"><input class="field" id="note" placeholder="Show a note on the glasses..."><button class="btn" id="noteBtn">Send</button></div>
+      </div>
+    </section>
+
+    <!-- ASK -->
+    <section class="view" data-v="ask">
+      <div class="panel" style="gap:14px">
+        <div class="orbwrap" id="orbwrap"><div class="pulse"></div><div class="orb" id="orb">HOLD
+TO TALK</div></div>
+        <div class="state" id="askState">Apple Intelligence ready · on-device</div>
+        <div class="chips" id="quick"></div>
+        <div class="row"><input class="field" id="q" placeholder="Type a question..."><button class="btn" id="askBtn">Ask</button></div>
+      </div>
+      <div class="panel">
+        <div class="lab"><span>Conversation</span><button id="clearChat">Clear</button></div>
+        <p class="mute" id="noMsg" style="font:500 11px var(--mono);text-align:center">No questions yet</p>
+        <div class="msgs" id="msgs"></div>
+      </div>
+    </section>
+
+    <!-- WATCH -->
+    <section class="view" data-v="watch">
+      <div class="panel">
+        <div class="lab"><span>Alert me when I see</span><span id="watchCount">1 ON</span></div>
+        <div class="grid" id="grid"></div>
+        <p class="cap">When something on this list comes into view, HALO buzzes your phone and shows it on the glasses.</p>
+      </div>
+      <div class="panel">
+        <div class="lab"><span>Seen this session</span><button id="clearSeen">Clear</button></div>
+        <div id="seen" style="display:flex;flex-direction:column;gap:10px"></div>
+        <p class="cap">Kept only while the app is open. Nothing is saved or uploaded.</p>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" data-v="settings">
+      <div class="panel">
+        <div class="lab"><span>Answers</span><span>on-device</span></div>
+        <p class="foot">Apple Intelligence is ready. Answers run on this iPhone.</p>
+        <p class="cap">Everyday questions (time, date, what's in view, counting, what you saw earlier, simple maths) are answered instantly. Everything else goes to Apple's on-device model: free, private, no download.</p>
+        <div><button class="btn ghost">Check again</button></div>
+      </div>
+      <div class="panel" style="gap:12px">
+        <div class="lab"><span>Voice</span><span></span></div>
+        <div class="tog"><div>Speak answers on the glasses<p class="cap">Robot voice, volume capped for privacy</p></div><button class="sw on"></button></div>
+        <div class="tog"><div>Speak answers on the phone<p class="cap">Natural voice, through the speaker or earbuds</p></div><button class="sw"></button></div>
+      </div>
+      <div class="panel">
+        <div class="lab"><span>Privacy</span><span></span></div>
+        <p class="cap">Camera frames are analysed on this iPhone and discarded. Nothing is recorded. Speech is turned into text on the phone when the iPhone supports it, and answers come from Apple's on-device model, so nothing leaves the phone.</p>
+      </div>
+    </section>
+  </div>
+
+  <nav class="tabs">
+    <button class="tab on" data-t="live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3.2"/></svg>Live</button>
+    <button class="tab" data-t="ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg>Ask</button>
+    <button class="tab" data-t="watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 16V10a6 6 0 0112 0v6l2 2H4z"/><path d="M10 20.5a2.2 2.2 0 004 0"/></svg>Watch</button>
+    <button class="tab" data-t="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button>
+  </nav>
+  <div class="home"></div>
+</div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const DETS = [
+  {label:"person", c:.92, box:[.315,.29,.12,.42]},
+  {label:"car", c:.81, box:[.525,.49,.3,.17]},
+  {label:"bicycle", c:.74, box:[.065,.64,.27,.19]}
+];
+const WATCHABLE = ["person","dog","cat","car","bicycle","bus","motorcycle","truck","traffic light","backpack","laptop","cup","bottle","book","keyboard","chair"];
+let watch = new Set(["person"]), state = "offline", live = false, msgs = [];
+let seen = {};
+const now = () => new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+$("clock").textContent = now().replace(/\s?[AP]M/i, "");
+
+// tabs
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.dataset.v === b.dataset.t));
+  $("views").scrollTop = 0;
+});
+
+// live
+function setState(s){
+  state = s;
+  const map = {
+    offline:["OFFLINE","var(--mute)","Glasses offline","Tap connect. HALO reconnects by itself if the link drops."],
+    searching:["SEARCHING","var(--hud)","Searching for HALO...","Make sure the glasses are on and nearby."],
+    linking:["LINKING","var(--hud)","Linking...","Tap connect. HALO reconnects by itself if the link drops."],
+    live:["LIVE","var(--ok)","Glasses linked","Camera, display, touch, voice, speaker"]
+  }[s];
+  $("pillText").textContent = map[0];
+  $("dot").style.background = map[1]; $("dot").style.boxShadow = "0 0 5px " + map[1];
+  $("coreTitle").textContent = map[2]; $("coreSub").textContent = map[3];
+  $("connBtn").textContent = s === "offline" ? "Connect glasses" : "Disconnect";
+  $("connBtn").classList.toggle("ghost", s !== "offline");
+  $("ring").classList.toggle("dim", s === "offline");
+  $("ring").classList.toggle("fast", s === "searching" || s === "linking");
+  live = s === "live";
+  $("scene").style.display = live ? "" : "none";
+  $("empty").style.display = live ? "none" : "";
+  $("tag").textContent = live ? "● LIVE" : "STANDBY";
+  $("fpsLab").textContent = live ? "2.4 FPS" : "";
+  $("sFps").textContent = live ? "2.4" : "0.0";
+  $("sKb").textContent = live ? "14.2" : "–";
+  $("sObj").textContent = live ? DETS.length : 0;
+  $("sVoice").textContent = live ? "on" : "–";
+  renderDets();
+  if (live) {
+    const sc = $("scan"); sc.classList.remove("go"); void sc.offsetWidth; sc.classList.add("go");
+    sc.onanimationend = () => sc.classList.remove("go");
+    DETS.forEach(d => seen[d.label] = seen[d.label] || {n:1, t:Date.now()});
+    renderSeen();
+    setOled(DETS.map(d => `${d.label} ${Math.round(d.c*100)}%`).join("\n"));
+    setTimeout(() => { const hit = DETS.find(d => watch.has(d.label)); if (hit && live) showAlert(hit.label); }, 1700);
+  } else setOled("HALO\nready");
+}
+$("connBtn").onclick = () => {
+  if (state !== "offline") return setState("offline");
+  setState("searching");
+  setTimeout(() => state === "searching" && setState("linking"), 1100);
+  setTimeout(() => state === "linking" && setState("live"), 2000);
+};
+function renderDets(){
+  $("boxes").innerHTML = ""; $("chips").innerHTML = "";
+  if (!live) { $("chips").innerHTML = '<span class="chip muted">no feed</span>'; return; }
+  DETS.forEach(d => {
+    const w = watch.has(d.label), [x,y,bw,bh] = d.box;
+    const b = document.createElement("div");
+    b.className = "box" + (w ? " warn" : "");
+    Object.assign(b.style, {left:x*100+"%", top:y*100+"%", width:bw*100+"%", height:bh*100+"%"});
+    b.innerHTML = "<i></i><i></i><i></i><i></i><span></span>";
+    b.querySelector("span").textContent = d.label.toUpperCase() + " " + Math.round(d.c*100);
+    $("boxes").appendChild(b);
+    const c = document.createElement("span");
+    c.className = "chip" + (w ? " warn" : ""); c.textContent = `${d.label} ${Math.round(d.c*100)}%`;
+    $("chips").appendChild(c);
+  });
+}
+function setOled(t){ $("oled").textContent = t; }
+let alertTimer;
+function showAlert(label){
+  $("alertText").textContent = label + " in view";
+  $("alert").classList.add("show");
+  setOled(`! ${label.toUpperCase()}\nin view`);
+  clearTimeout(alertTimer); alertTimer = setTimeout(() => $("alert").classList.remove("show"), 3000);
+}
+function sendNote(){ const t = $("note").value.trim(); if (t) { setOled(t); $("note").value = ""; } }
+$("noteBtn").onclick = sendNote; $("note").onkeydown = e => e.key === "Enter" && sendNote();
+
+// ask
+const QUICK = ["What am I looking at?","Describe the scene","What did I see earlier?","What time is it?","How many people are here?","Repeat"];
+QUICK.forEach(q => { const b = document.createElement("button"); b.className = "quick"; b.textContent = q; b.onclick = () => ask(q); $("quick").appendChild(b); });
+let lastAnswer = "";
+function answerFor(q){
+  const s = q.toLowerCase();
+  if (s.startsWith("repeat")) return lastAnswer || "Nothing to repeat yet.";
+  if (s.includes("time")) return "It's " + now() + ".";
+  if (!live && /looking|scene|how many|see/.test(s) && !s.includes("earlier")) return "The glasses aren't connected. Connect them on the Live tab first.";
+  if (s.includes("looking at")) return "I see a person, a car and a bicycle.";
+  if (s.includes("how many people")) return "I can see 1 person.";
+  if (s.includes("earlier")) { const k = Object.keys(seen); return k.length ? "Earlier you saw: " + k.join(", ") + "." : "You haven't seen anything yet this session."; }
+  if (s.includes("describe")) return "You're on a city street. A person is standing on the pavement just ahead, a red car is parked on the right, and a bicycle is near the kerb on the left.";
+  return null;
+}
+function addMsg(who, text){
+  msgs.push({who, text, t:now()});
+  $("noMsg").style.display = "none";
+  const el = document.createElement("div");
+  el.className = "bub" + (who === "you" ? " you" : "");
+  el.textContent = text;
+  const sm = document.createElement("small"); sm.textContent = now(); el.appendChild(sm);
+  $("msgs").prepend(el);
+}
+function ask(q){
+  q = q.trim(); if (!q) return;
+  addMsg("you", q);
+  let a = answerFor(q);
+  if (a) { lastAnswer = a; addMsg("halo", a); setOled(a); return; }
+  $("askState").textContent = "Thinking on-device...";
+  setOled("Thinking...");
+  setTimeout(() => {
+    a = "This is a preview, so there's no real AI here. In the app, Apple's on-device model answers this.";
+    $("askState").textContent = "Apple Intelligence ready · on-device";
+    lastAnswer = a; addMsg("halo", a); setOled(a);
+  }, 900);
+}
+$("askBtn").onclick = () => { ask($("q").value); $("q").value = ""; };
+$("q").onkeydown = e => { if (e.key === "Enter") { ask($("q").value); $("q").value = ""; } };
+$("clearChat").onclick = () => { msgs = []; $("msgs").innerHTML = ""; $("noMsg").style.display = ""; };
+const ow = $("orbwrap");
+const down = e => { e.preventDefault(); ow.classList.add("press"); $("orb").textContent = "LISTENING"; $("askState").textContent = "Listening... release to send"; setOled("Listening..."); };
+const up = () => { if (!ow.classList.contains("press")) return; ow.classList.remove("press"); $("orb").textContent = "HOLD\nTO TALK"; $("askState").textContent = "Apple Intelligence ready · on-device"; ask("What am I looking at?"); };
+ow.addEventListener("pointerdown", down); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+
+// watch
+function renderWatch(){
+  $("grid").innerHTML = "";
+  WATCHABLE.forEach(item => {
+    const b = document.createElement("button");
+    b.className = "wbtn" + (watch.has(item) ? " on" : ""); b.textContent = item;
+    b.onclick = () => { watch.has(item) ? watch.delete(item) : watch.add(item); renderWatch(); renderDets(); if (watch.has(item) && live && DETS.some(d => d.label === item)) showAlert(item); };
+    $("grid").appendChild(b);
+  });
+  $("watchCount").textContent = watch.size + " ON";
+}
+function renderSeen(){
+  const k = Object.keys(seen);
+  $("seen").innerHTML = k.length ? "" : '<p class="mute" style="font:500 11px var(--mono)">Nothing seen yet</p>';
+  k.forEach(label => {
+    const r = document.createElement("div"); r.className = "seen";
+    const a = document.createElement("span"); a.textContent = label[0].toUpperCase() + label.slice(1);
+    const n = document.createElement("span"); n.className = "n"; n.textContent = "×" + seen[label].n;
+    const t = document.createElement("span"); t.className = "t"; t.textContent = "just now";
+    r.append(a, n, t); $("seen").appendChild(r);
+  });
+}
+$("clearSeen").onclick = () => { seen = {}; renderSeen(); };
+document.querySelectorAll(".sw").forEach(s => s.onclick = () => s.classList.toggle("on"));
+renderWatch(); renderSeen(); setState("offline");
+</script>
+</body>
+</html>
