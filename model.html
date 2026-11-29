@@ -57,7 +57,7 @@
 <body>
 <div id="title">
   <h1>HAL<span>O</span></h1>
-  <p>Smart glasses concept · rounded-square acetate · ~12 cm wide · ~38 g target</p>
+  <p>Smart glasses concept · thin metal frame · tinted lenses · ~12 cm wide · ~38 g target</p>
   <div id="hint">Drag to rotate · scroll to zoom · pick a finish below · X-ray shows what's inside · with HUD on, the display is visible from behind only</div>
 </div>
 <div id="info" hidden><button class="x" id="infoClose" aria-label="Close">✕</button><h2 id="infoTitle"></h2><div id="infoBody"></div><div class="part" id="infoPart"></div></div>
@@ -114,31 +114,12 @@ const rimL = new THREE.DirectionalLight(0xffd9a8, 0.8); rimL.position.set(-10, 3
 }
 
 // ---------- textures ----------
-// procedural tortoiseshell acetate
-function tortoiseTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
-  const g = c.getContext('2d');
-  g.fillStyle = '#5a2f12'; g.fillRect(0,0,512,512);
-  g.filter = 'blur(10px)';
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const blob = (col, n, rMin, rMax) => { for (let i = 0; i < n; i++) {
-    g.fillStyle = col; g.beginPath();
-    g.ellipse(rnd()*512, rnd()*512, rMin + rnd()*(rMax-rMin), (rMin + rnd()*(rMax-rMin)) * .55, rnd()*Math.PI, 0, Math.PI*2); g.fill(); } };
-  blob('rgba(196,122,48,.75)', 40, 18, 46);
-  blob('rgba(232,170,82,.55)', 30, 8, 22);
-  blob('rgba(24,10,4,.85)', 46, 10, 34);
-  blob('rgba(70,30,10,.7)', 30, 14, 30);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(.22, .22);
-  return t;
-}
-const TORT = tortoiseTexture();
 
 // gradient tint for the lenses: darker at the top, clear at the bottom
 function gradientAlpha() {
   const c = document.createElement('canvas'); c.width = 4; c.height = 128;
   const g = c.getContext('2d'), grd = g.createLinearGradient(0,0,0,128);
-  grd.addColorStop(0,'#c8c8c8'); grd.addColorStop(.55,'#5a5a5a'); grd.addColorStop(1,'#2a2a2a');
+  grd.addColorStop(0,'#c4c4c4'); grd.addColorStop(.55,'#808080'); grd.addColorStop(1,'#4c4c4c');   // tinted all over, deeper at the top
   g.fillStyle = grd; g.fillRect(0,0,4,128);
   const t = new THREE.CanvasTexture(c);
   // ShapeGeometry UVs are in shape units, so map lens height (~-1.6..1.8) onto 0..1
@@ -151,10 +132,10 @@ const M = {
   front:  new THREE.MeshPhysicalMaterial({ color:0x0b0c0e, roughness:.18, metalness:0, clearcoat:1, clearcoatRoughness:.08, transparent:true }),
   temple: new THREE.MeshPhysicalMaterial({ color:0x0b0c0e, roughness:.25, metalness:0, clearcoat:.8, transparent:true, opacity:1 }),
   tip:    new THREE.MeshStandardMaterial({ color:0x1d2227, roughness:.85, transparent:true, opacity:1 }),
-  metal:  new THREE.MeshStandardMaterial({ color:0xd8b46c, roughness:.22, metalness:1 }),   // hinges, rivets, temple plates
+  metal:  new THREE.MeshStandardMaterial({ color:0xd8b46c, roughness:.22, metalness:1 }),   // hinges, screw heads, temple plates
   accent: new THREE.MeshStandardMaterial({ color:0x5fe6ff, emissive:0x5fe6ff, emissiveIntensity:1.2 }),
   lens:   new THREE.MeshPhysicalMaterial({ color:0x30363c, transparent:true, opacity:1, alphaMap:gradientAlpha(), roughness:.03, metalness:0,
-            clearcoat:1, iridescence:.35, iridescenceIOR:1.3, envMapIntensity:1.6, side:THREE.DoubleSide, depthWrite:false }),
+            clearcoat:1, iridescence:.6, iridescenceIOR:1.4, envMapIntensity:1.6, side:THREE.DoubleSide, depthWrite:false }),
   shade:  new THREE.MeshPhysicalMaterial({ color:0x0b0d10, transparent:true, opacity:.85, roughness:.06, metalness:.5,
             clearcoat:1, iridescence:1, iridescenceIOR:1.6, side:THREE.DoubleSide }),
   waveguide: new THREE.MeshBasicMaterial({ color:0x9fefff, transparent:true, opacity:.03, side:THREE.BackSide, depthWrite:false }),   // faint, wearer side only
@@ -173,32 +154,26 @@ const M = {
 // ---------- finishes ----------
 // Temples stay opaque in every finish, so the parts inside are never visible.
 const STYLES = [
-  { id:'onyx',     name:'Onyx · gold',        swatch:'#0d0d0f',
-    front:{ color:0x0b0c0e, map:null, roughness:.16, opacity:1 }, temple:{ color:0x0b0c0e, map:null, roughness:.22 },
-    metal:0xd8b46c, lens:0x2e343a },
-  { id:'havana',   name:'Havana tortoise',    swatch:'radial-gradient(circle at 35% 35%, #c98a3e, #5a2f12 55%, #1e0d05)',
-    front:{ color:0xffffff, map:TORT, roughness:.14, opacity:1 }, temple:{ color:0xffffff, map:TORT, roughness:.2 },
-    metal:0xd8b46c, lens:0x5b3a1c },
-  { id:'champagne', name:'Crystal champagne', swatch:'#e6cf9f',
-    front:{ color:0xe9d2a2, map:null, roughness:.06, opacity:.78 }, temple:{ color:0xd8bd88, map:null, roughness:.55 },
-    metal:0xeadcbc, lens:0x7a5a30 },
-  { id:'rose',     name:'Crystal rose',       swatch:'#efb4bb',
-    front:{ color:0xf1b6bd, map:null, roughness:.06, opacity:.76 }, temple:{ color:0xe3a3ab, map:null, roughness:.55 },
-    metal:0xe2a58e, lens:0x8c4660 },
-  { id:'sage',     name:'Matte sage · silver', swatch:'#7f907b',
-    front:{ color:0x7a8b76, map:null, roughness:.72, opacity:1 }, temple:{ color:0x6d7d69, map:null, roughness:.75 },
-    metal:0xcfd3d7, lens:0x384a3c },
+  { id:'gunmetal', name:'Gunmetal · ruby lens',  swatch:'linear-gradient(135deg, #4a4e54 50%, #c0283c 50%)',
+    front:{ color:0x4a4e54, roughness:.28, metalness:1 }, temple:{ color:0x1a1c1f, roughness:.35 }, metal:0x8d9399, lens:0xa8182c },
+  { id:'gold',     name:'Gold · amber lens',     swatch:'linear-gradient(135deg, #d4af6a 50%, #c77a1e 50%)',
+    front:{ color:0xd4af6a, roughness:.2, metalness:1 },  temple:{ color:0x231d16, roughness:.35 }, metal:0xd4af6a, lens:0xc77a1e },
+  { id:'silver',   name:'Silver · ice-blue lens', swatch:'linear-gradient(135deg, #c9ced3 50%, #3d7fb8 50%)',
+    front:{ color:0xc9ced3, roughness:.18, metalness:1 }, temple:{ color:0x2a2e33, roughness:.35 }, metal:0xc9ced3, lens:0x3d7fb8 },
+  { id:'rosegold', name:'Rose gold · violet lens', swatch:'linear-gradient(135deg, #d99a84 50%, #7a3c9e 50%)',
+    front:{ color:0xd99a84, roughness:.22, metalness:1 }, temple:{ color:0x2a1f1d, roughness:.35 }, metal:0xd99a84, lens:0x7a3c9e },
+  { id:'black',    name:'Matte black · smoke lens', swatch:'linear-gradient(135deg, #1a1b1e 50%, #3a4047 50%)',
+    front:{ color:0x1a1b1e, roughness:.6, metalness:.6 }, temple:{ color:0x141518, roughness:.6 }, metal:0x3a3d42, lens:0x2e343a },
 ];
 function applyStyle(i) {
   const s = STYLES[i];
-  M.front.map = s.front.map; M.front.color.set(s.front.color);
-  M.front.roughness = s.front.roughness; M.front.opacity = s.front.opacity;
-  M.front.clearcoat = s.front.roughness > .5 ? 0 : 1;
-  M.temple.map = s.temple.map; M.temple.color.set(s.temple.color); M.temple.roughness = s.temple.roughness;
+  M.front.color.set(s.front.color); M.front.roughness = s.front.roughness; M.front.metalness = s.front.metalness;
+  M.front.clearcoat = 0;
+  M.temple.color.set(s.temple.color); M.temple.roughness = s.temple.roughness;
   M.temple.clearcoat = s.temple.roughness > .5 ? 0 : .8;
   M.metal.color.set(s.metal);
   M.lens.color.set(s.lens);
-  M.ledOff.color.set(s.metal).multiplyScalar(.45);   // LED blends into the rivet ring
+  M.ledOff.color.set(s.metal).multiplyScalar(.45);   // LED blends into the screw-head ring
   [M.front, M.temple, M.ledOff].forEach(m => m.needsUpdate = true);
   document.querySelectorAll('#styles .sw').forEach((b, j) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', i === j); });
   document.getElementById('styleName').textContent = s.name;
@@ -234,45 +209,47 @@ function part(explode, opts, ...meshes) {
 // place a mesh on the left (+x) side, or mirror it onto the right (-x) side
 const side = (o, s) => { if (s < 0) { o.position.x *= -1; o.scale.x *= -1; } return o; };
 
-// ---------- front frame (one piece of polished acetate) ----------
+// ---------- front frame (thin metal wire rims) ----------
 const LX = 2.85;
 const rimShape = lensOutline(new THREE.Shape());
-rimShape.holes.push(lensOutline(new THREE.Path(), .885, .86, .05));
-const rimGeo = new THREE.ExtrudeGeometry(rimShape, { depth:.3, bevelEnabled:true, bevelSize:.06, bevelThickness:.06, bevelSegments:4, curveSegments:40 });
-rimGeo.translate(0, 0, -.15);
-const lensGeo = new THREE.ShapeGeometry(lensOutline(new THREE.Shape(), .91, .89, .05), 40);
+rimShape.holes.push(lensOutline(new THREE.Path(), .955, .94, .02));
+const rimGeo = new THREE.ExtrudeGeometry(rimShape, { depth:.08, bevelEnabled:true, bevelSize:.03, bevelThickness:.03, bevelSegments:3, curveSegments:48 });
+rimGeo.translate(0, 0, -.04);
+const lensGeo = new THREE.ShapeGeometry(lensOutline(new THREE.Shape(), .97, .955, .02), 48);
 
-// keyhole bridge: a soft arch between the lenses
-const bridgeGeo = new THREE.TorusGeometry(.46, .15, 16, 32, Math.PI);
+// double bridge: a thin arch plus a straight brow bar
+const bridgeGeo = new THREE.TorusGeometry(.46, .055, 12, 32, Math.PI);
 
 const front = part([0,0,0], {},
   side(mesh(rimGeo, M.front,  LX, 0, 0),  1),
   side(mesh(rimGeo, M.front,  LX, 0, 0), -1),
   mesh(bridgeGeo, M.front, 0, .62, 0),
-  mesh(box(1.3,.34,.34,.14), M.front, 0, 1.52, -.02),         // top bar joining the two rims
-  mesh(box(.4,.6,.5,.12), M.metal,  5.42, 1.05, -.36),        // gold hinges tucked behind the front
-  mesh(box(.4,.6,.5,.12), M.metal, -5.42, 1.05, -.36),
+  mesh(box(1.4,.09,.09,.04), M.front, 0, 1.45, 0),            // straight brow bar
+  mesh(box(.36,.46,.32,.08), M.front,  5.55, 1.15, -.02),     // end pieces joining rim and temple
+  mesh(box(.36,.46,.32,.08), M.front, -5.55, 1.15, -.02),
+  mesh(box(.3,.5,.45,.1), M.metal,  5.55, 1.08, -.36),        // hinges
+  mesh(box(.3,.5,.45,.1), M.metal, -5.55, 1.08, -.36),
 );
 const padGeo = new THREE.SphereGeometry(.25, 20, 14);
 [-1,1].forEach(s => { const p = mesh(padGeo, M.pad, .62*s, -.42, -.4); p.scale.set(.45,1,.75); front.add(p); });
 
-// decorative rivets on both front corners. The left one hides the camera lens.
-const FZ = .215;          // front face of the frame
-const ringGeo = new THREE.RingGeometry(.065, .13, 32);
+// matching screw-head details on both end pieces. The left one hides the camera lens.
+const FZ = .145;          // front face of the end pieces
+const ringGeo = new THREE.RingGeometry(.055, .11, 32);
 function rivet(x) {
-  const g = new THREE.Group(); g.position.set(x, 1.2, FZ);
+  const g = new THREE.Group(); g.position.set(x, 1.15, FZ);
   g.add(mesh(ringGeo, M.metal));
-  g.add(mesh(new THREE.CircleGeometry(.065, 32), M.pinhole, 0, 0, -.001));   // both centers dark, so the pair matches
+  g.add(mesh(new THREE.CircleGeometry(.055, 32), M.pinhole, 0, 0, -.001));   // both centers dark, so the pair matches
   front.add(g); return g;
 }
-const camFace = rivet(5.36);    // camera: the dark center of the left rivet is the pinhole lens
-rivet(-5.36);                   // matching rivet on the right, purely decorative
-const led = mesh(new THREE.CircleGeometry(.028, 16), M.ledOff, 0, -.098, .002); camFace.add(led);   // sits in the ring
+const camFace = rivet(5.55);    // camera: the dark center of the left rivet is the pinhole lens
+rivet(-5.55);                   // matching rivet on the right, purely decorative
+const led = mesh(new THREE.CircleGeometry(.028, 16), M.ledOff, 0, -.083, .002); camFace.add(led);   // sits in the ring
 
-// mic pinholes on the top of the bridge bar
+// mic pinholes on top of the brow bar
 const micHoles = new THREE.Group();
-[-.3, .3].forEach(x => { const h = mesh(new THREE.CircleGeometry(.035, 12), M.pinhole, x, 0, 0); h.rotation.x = -Math.PI/2; micHoles.add(h); });
-micHoles.position.set(0, 1.695, -.02); front.add(micHoles);
+[-.3, .3].forEach(x => { const h = mesh(new THREE.CircleGeometry(.025, 12), M.pinhole, x, 0, 0); h.rotation.x = -Math.PI/2; micHoles.add(h); });
+micHoles.position.set(0, 1.497, 0); front.add(micHoles);
 
 const lenses = part([0,0,.9], {}, side(mesh(lensGeo, M.lens, LX, 0, 0), 1), side(mesh(lensGeo, M.lens, LX, 0, 0), -1));
 
@@ -286,7 +263,7 @@ const shadeGeo = new THREE.ShapeGeometry(lensOutline(new THREE.Shape(), 1.01, 1.
 const shade = part([0,0,3], {}, side(mesh(shadeGeo, M.shade, LX, 0, .3), 1), side(mesh(shadeGeo, M.shade, LX, 0, .3), -1));
 shade.visible = false;
 
-// ---------- temples: slim tapered acetate, identical on both sides ----------
+// ---------- temples: slim tapered arms, identical on both sides ----------
 const TX = 5.62;
 function templeGeo() {
   const s = new THREE.Shape();             // (u = distance back from hinge, v = height)
@@ -332,9 +309,9 @@ const board = part([-2.2, 0, 0], { internal:true },
   mesh(new THREE.BoxGeometry(.03,.1,2.4), M.copper, .05, -.16, -.1));
 board.position.set(-TX, 1.02, -4.3);
 
-// image sensor module, behind the left rivet
+// image sensor module, inside the left end piece
 const sensor = part([1.4, .6, .8], { internal:true }, mesh(box(.3,.3,.36,.06), M.module, 0,0,0));
-sensor.position.set(5.36, 1.2, -.05);
+sensor.position.set(5.55, 1.15, -.16);
 
 // batteries, both temple ends for balance
 const cellGeo = box(.2,.3,2.1,.08);
@@ -371,7 +348,7 @@ applyStyle(saved);
 // ---------- labels ----------
 const INFO = [
   { name:'Camera', obj:camFace, always:true, part:'Wide-angle module with a 2 mm pinhole lens',
-    text:'Hidden in the center of the left corner rivet. The right corner has an identical rivet, so the pair reads as a design detail, not a camera. The sensor sits behind it.' },
+    text:'Hidden in the center of the screw-head detail on the left end piece. The right end piece has an identical one, so the pair reads as a design detail, not a camera. The sensor sits behind it.' },
   { name:'Recording LED', obj:led, always:true, part:'0402 LED, wired to the storage/stream path',
     text:'These glasses have no recording feature: the camera only feeds live object detection, and each frame is processed in memory and discarded. So this LED stays dark. It is wired to the storage path as a safeguard, and would light only if a capture feature were ever added.' },
   { name:'Waveguide display', obj:waveguide, always:true, part:'DIY: thin acrylic combiner · Pro: waveguide module',
@@ -381,11 +358,11 @@ const INFO = [
   { name:'Compute board', obj:board, part:'Pi Zero 2 W-class SoC on a slim custom board',
     text:'Object detection, wake word, speech-to-text and the link to Claude over your phone hotspot.' },
   { name:'Image sensor', obj:sensor, part:'Pi Camera Module 3 sensor, remote-mounted',
-    text:'Sits in the frame corner, right behind the left rivet.' },
+    text:'Sits inside the left end piece, right behind the screw-head detail.' },
   { name:'Touch strip', obj:touch, always:true, part:'Capacitive touch sensor (e.g. TTP223)',
-    text:'Replaces a physical button. Tap the right temple to talk, swipe to dismiss. There is nothing to see: the sensor is under the acetate.' },
+    text:'Replaces a physical button. Tap the right temple to talk, swipe to dismiss. There is nothing to see: the sensor is under the satin coating of the arm.' },
   { name:'Mic pinholes', obj:micHoles, always:true, part:'2× MEMS mics',
-    text:'Two pinholes on top of the bridge. Two mics help cancel wind and street noise.' },
+    text:'Two pinholes on top of the brow bar. Two mics help cancel wind and street noise.' },
   { name:'Battery (L)', obj:batL, part:'Slim LiPo pouch cell, ~500 mAh',
     text:'Inside the left temple tip. One cell per side keeps the weight balanced behind the ears.' },
   { name:'Battery (R)', obj:batR, part:'Slim LiPo pouch cell, ~500 mAh',
@@ -393,7 +370,7 @@ const INFO = [
   { name:'Private speakers', obj:boneL, part:'Low-leak bone-conduction transducers + volume limiter',
     text:'Pressed against your head, in front of each ear. Sound travels through bone to you, not through the air, so people nearby hear almost nothing. Volume is capped and adjusts to street noise, since leakage only becomes audible at high volume. In quiet places HALO can reply as text only.' },
   { name:'Gradient lenses', obj:lenses, always:true, part:'Photochromic, gradient tint, anti-glare coating',
-    text:'Tinted at the top and clear at the bottom, like fashion sunglasses. They darken further in sunlight so the HUD is easier to read outside. The tint matches the frame finish.' },
+    text:'Colored tint that deepens toward the top, matched to the frame finish. They darken further in sunlight so the HUD is easier to read outside. The tint matches the frame finish.' },
   { name:'Sun shade', obj:shade, always:true, part:'Magnetic clip-on smoked visor',
     text:'For bright sun. Toggle it with "Sun shade".' },
 ];
