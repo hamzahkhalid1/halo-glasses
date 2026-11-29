@@ -56,7 +56,8 @@
 <div id="bar">
   <button id="bXray">X-ray</button>
   <button id="bExplode">Exploded</button>
-  <button id="bCam">Camera on</button>
+  <button id="bCam">HUD on</button>
+  <button id="bRec">Record</button>
   <button id="bShade">Sun shade</button>
   <button id="bRotate" class="on">Rotate</button>
 </div>
@@ -258,10 +259,10 @@ parts.forEach(p => p.base = p.group.position.clone());
 const INFO = [
   { name:'Camera', obj:camFace, always:true, part:'Wide-angle module with a 2 mm pinhole lens',
     text:'A tiny lens flush in the left hinge, color-matched to the frame, so it reads as a hinge detail. The sensor sits behind it.' },
-  { name:'Privacy LED', obj:led, always:true, part:'0402 LED, wired to camera power',
-    text:'Off and frame-colored most of the time. It lights only while the camera is on. It is wired in hardware so software can never hide it. Many places require a visible recording signal.' },
+  { name:'Recording LED', obj:led, always:true, part:'0402 LED, wired to the storage/stream path',
+    text:'Stays dark and frame-colored during normal HUD use: live object detection processes frames in memory and discards them. It lights only when you save a photo or video. Many places legally require a visible signal when recording people.' },
   { name:'Waveguide display', obj:waveguide, always:true, part:'DIY: thin acrylic combiner · Pro: waveguide module',
-    text:'The HUD image appears in a thin layer inside the right lens. There is no visible prism, so from outside it looks like a normal lens. Try "Camera on" to see it light up.' },
+    text:'The HUD image appears in a thin layer inside the right lens. There is no visible prism, so from outside it looks like a normal lens. Try "HUD on" to see it light up.' },
   { name:'Projector', obj:projector, part:'High-brightness micro-OLED + relay optics',
     text:'Hidden in the right temple. It projects into the edge of the lens.' },
   { name:'Compute board', obj:board, part:'Pi Zero 2 W-class SoC on a slim custom board',
@@ -310,7 +311,10 @@ $('bExplode').onclick = () => {
   explodeTarget = explodeTarget ? 0 : 1; $('bExplode').classList.toggle('on', !!explodeTarget);
   if (explodeTarget && !xray) setXray(true);
 };
-$('bCam').onclick = () => { camOn = !camOn; $('bCam').classList.toggle('on', camOn); led.material = camOn ? M.ledOn : M.ledOff; };
+// HUD on = live detection only (frames never stored): no light. Record = saving photo/video: light on.
+let recOn = false;
+$('bCam').onclick = () => { camOn = !camOn; $('bCam').classList.toggle('on', camOn); };
+$('bRec').onclick = () => { recOn = !recOn; $('bRec').classList.toggle('on', recOn); led.material = recOn ? M.ledOn : M.ledOff; };
 $('bShade').onclick = () => { shade.visible = !shade.visible; $('bShade').classList.toggle('on', shade.visible); };
 $('bRotate').onclick = () => { controls.autoRotate = !controls.autoRotate; $('bRotate').classList.toggle('on', controls.autoRotate); };
 
