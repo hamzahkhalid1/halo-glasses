@@ -32,8 +32,8 @@
 #include "halo_motion.h"   // fall detection (optional MPU-6050)
 
 // ---------- pick your screen: comment one line out ----------
-#define SCREEN_049   // 0.49" 64x32
-// #define SCREEN_096   // 0.96" 128x64
+// #define SCREEN_049   // 0.49" 64x32
+#define SCREEN_096   // 0.96" 128x64
 
 #ifdef SCREEN_049
 U8G2_SSD1306_64X32_1F_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);

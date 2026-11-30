@@ -81,7 +81,7 @@ Plug the XIAO, the OLED and the touch pad into the breadboard, then connect:
 
 1. Plug the XIAO into your Mac with the **USB-C data cable**.
 2. Open `firmware/halo_stage1/halo_stage1.ino` in the Arduino IDE.
-3. **Pick your screen** at the top of the file. Keep `#define SCREEN_049` for the 0.49" display, or switch to `SCREEN_096` for the 0.96" one.
+3. **Screen:** the code is set for the **0.96"** OLED. Only if you use the tiny 0.49" display instead, switch to `#define SCREEN_049` at the top of the file.
 4. In the **Tools** menu, set:
    - **Board:** XIAO_ESP32S3
    - **PSRAM:** **OPI PSRAM** (the camera won't start without this)
