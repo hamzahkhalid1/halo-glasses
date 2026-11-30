@@ -83,7 +83,8 @@
 const NS = "http://www.w3.org/2000/svg";
 const svg = document.getElementById("sheet");
 const r2 = v => Math.round(v * 100) / 100;
-function el(tag, attrs, parent = svg) {
+let G = null;                                   // current group (for the splayed arms)
+function el(tag, attrs, parent = G || svg) {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
   parent.appendChild(e); return e;
@@ -138,17 +139,19 @@ for (let i = 0; i < 8; i++) {                       // zone marks
 });
 
 // ---------- view positions ----------
-const FX = 90, FY = 224;   // front view: x = across, y = up (lens centre line at y 0)
+const FX = 95, FY = 224;   // front view: x = across, y = up (lens centre line at y 0)
 const TY = 176;            // top view: z = forward (front face at z +1.6, arm tips at z -146)
 const SX = 185;            // side view (from the wearer's left): z to the left, y up
 const AX = 336, AY = 80.5; // view A (wearer's right arm, outer face): z to the right
 const F = (x, y) => [FX + x, FY - y];
-const TV = (x, z) => [FX + x, TY + z];    // top view: front (z > 0) at the bottom, arm tips (z = -146) at the top
+const TV = (x, z) => [FX + x, TY + z];    // top view: front (z > 0) at the bottom, arm tips at the top
 const S = (z, y) => [SX - z, FY - y];
 const A = (z, y) => [AX + z, AY - y];
 
-const LX = 28.5, TX = 56.2, TZ = -4.6;           // lens centre, arm centre, arm start (behind the hinge)
-const armZ = u => TZ - u;                        // z of a point u mm along the arm
+// frame size 52-18-141: lens centre, arm centre at the hinge, arm start, end-piece centre
+const LX = 34, TX = 66.2, TZ = -4.6, EP = 65;
+const SPLAY = 3, sn = Math.sin(SPLAY * Math.PI / 180), cs = Math.cos(SPLAY * Math.PI / 180);
+const armZ = u => TZ - u;                        // z of a point u mm along the arm (side views)
 
 // ===================== FRONT VIEW =====================
 function lensD(mir, sx = 1, sy = 1, oy = 0) {
@@ -158,79 +161,88 @@ function lensD(mir, sx = 1, sy = 1, oy = 0) {
     ["C", -2.5, -.7, -2.1, -1.46, -.2, -1.5]];
   return seg.map(([c, ...v]) => { const p = []; for (let i = 0; i < v.length; i += 2) p.push(P(v[i], v[i + 1])); return c + pts(p); }).join("") + "Z";
 }
-// centre lines
-line(F(-64, 0), F(64, 0), "c"); line(F(0, -19), F(0, 22), "c");
+line(F(-74, 0), F(74, 0), "c"); line(F(0, -19), F(0, 22), "c");
 [-1, 1].forEach(m => line(F(m * LX, -19), F(m * LX, 21), "c"));
-// lenses + rims
 [-1, 1].forEach(m => {
   el("path", { d: lensD(m) + lensD(m, .955, .94, .02), class: "k lens" });
   el("path", { d: lensD(m, .955, .94, .02), class: "t2" });
 });
-// HUD waveguide area in the wearer's right lens (left in this view)
-rect(F, -36, -1, -19, 9, "hud");
-// bridge (arch) and brow bar
-el("path", { d: `M${pts([F(-5.15, 6.2)])} A5.15 5.15 0 0 1 ${pts([F(5.15, 6.2)])} L${pts([F(4.05, 6.2)])} A4.05 4.05 0 0 0 ${pts([F(-4.05, 6.2)])}Z`, class: "kf" });
-rect(F, -7, 14.05, 7, 14.95, "kf", .4);
-// end pieces with screw heads (left one hides the camera)
+rect(F, -41.5, -1, -24.5, 9, "hud");                    // HUD area, wearer's right lens (left in this view)
+// low bridge arch and brow bar
+el("path", { d: `M${pts([F(-10.05, 6.2)])} A10.05 6.03 0 0 1 ${pts([F(10.05, 6.2)])} L${pts([F(8.95, 6.2)])} A8.95 5.37 0 0 0 ${pts([F(-8.95, 6.2)])}Z`, class: "kf" });
+rect(F, -11, 14.05, 11, 14.95, "kf", .4);
 [-1, 1].forEach(m => {
-  rect(F, m * 53.3, 8.3, m * 58.3, 14.1, "kf", 1.2);
-  circ(F, m * 55.8, 11.2, 1.05, "t2"); circ(F, m * 55.8, 11.2, .5, "k");
+  rect(F, m * 61, 8.3, m * 69, 14.1, "kf", 1.2);        // end pieces
+  circ(F, m * EP, 11.2, 1.05, "t2"); circ(F, m * EP, 11.2, .5, "k");
 });
-circ(F, 55.8, 10.42, .28, "t2");                       // camera-on LED
-[-1, 1].forEach(m => ell(F, m * 6.2, -4.2, 1.1, 2.5, "t2"));   // nose pads (behind the lens)
-rect(F, -57.3, 8.4, -54.3, 13.0, "h");                 // display engine, hidden in the right end piece
-// dimensions
-dimV(...F(55.4, -15.6), ...F(55.4, 18), FX + 64, "33.6");
-dimH(...F(3.5, -6), ...F(55.5, -6), FY + 21, "52  (lens)");
-dimH(...F(-3.5, -6), ...F(3.5, -6), FY + 21, "7", FX);
-txt(FX, FY + 16.7, "bridge", "vs", "middle");
-dimH(...F(-58.5, 8.3), ...F(58.5, 8.3), FY + 28, "117  (overall)");
-txt(26, FY + 38, "FRONT VIEW", "vt"); txt(26, FY + 41.4, "Scale 1:1 · as seen facing the wearer", "vs");
-// balloons
-balloon(1, F(-40, 17.6), [50, 194]);
-balloon(4, F(-27, 6), [68, 194]);
-balloon(3, F(22, 12), [110, 194]);
-balloon(6, F(56.4, 11.7), [140, 194]);
-balloon(7, F(55.8, 10.4), [153, 202]);
-balloon(5, F(-55.8, 12.8), [22, 204]);
-balloon(8, F(-55.8, 8.35), [22, 214]);
-balloon(2, F(-47, -6), [22, 226]);
+circ(F, EP, 10.42, .28, "t2");                          // camera-on LED
+[-1, 1].forEach(m => ell(F, m * 10, -4.2, 1.1, 2.5, "t2"));   // nose pads (behind the lens)
+rect(F, -67.5, 8.4, -64.5, 13.0, "h");                  // display engine, hidden in the right end piece
+dimV(...F(61, -15.6), ...F(61, 18), FX + 76, "33.6");
+dimH(...F(9, -6), ...F(61, -6), FY + 21, "52  (lens)");
+dimH(...F(-9, -6), ...F(9, -6), FY + 21, "18  bridge", FX);
+dimH(...F(-69, 8.3), ...F(69, 8.3), FY + 28, "138  (front)");
+txt(22, FY + 38, "FRONT VIEW", "vt"); txt(22, FY + 41.4, "Scale 1:1 · as seen facing the wearer", "vs");
+balloon(1, F(-45, 17.6), F(-45, 30));
+balloon(4, F(-33, 6), F(-25, 30));
+balloon(3, F(25, 12), F(25, 30));
+balloon(6, F(65.6, 11.7), F(55, 30));
+balloon(7, F(EP, 10.4), F(72, 24));
+balloon(5, F(-EP, 12.8), [15, FY - 20]);
+balloon(8, F(-EP, 8.35), [15, FY - 10]);
+balloon(2, F(-55, -6), [15, FY + 2]);
 
 // ===================== TOP VIEW =====================
 line(TV(0, 6), TV(0, -150), "c");
 [-1, 1].forEach(m => {
-  rect(TV, m * 3.5, -.7, m * 55.5, .7, "kf");                          // rim + lens edge
-  rect(TV, m * 53.3, -2.8, m * 58.3, 1.6, "kf", 1.2);                  // end piece
-  rect(TV, m * 54.2, -4.8, m * 58.2, -2.8, "kf", .4);                  // hinge
-  const xi = m * (TX - 2.3), xo = m * (TX + 2.3);                       // arm
-  const [a, b] = TV(xi, -4.6), [c] = TV(xo, -4.6), tip = TV(m * TX, -146.1);
+  rect(TV, m * 9, -.7, m * 61, .7, "kf");                              // rim + lens edge
+  rect(TV, m * 61, -2.8, m * 69, 1.6, "kf", 1.2);                      // end piece
+  rect(TV, m * 64.2, -4.8, m * 68.2, -2.8, "kf", .4);                  // hinge
+  ell(TV, m * 10, -4, 1.1, 1.9, "h");                                  // nose pad (under the bridge)
+  // the arm and everything in it, splayed 3° outwards about the hinge
+  const [px, py] = TV(m * TX, TZ);
+  G = el("g", { transform: `rotate(${m * SPLAY} ${r2(px)} ${r2(py)})` }, svg);
+  const xi = m * (TX - 2.3), xo = m * (TX + 2.3);
+  const [a, b] = TV(xi, TZ), [c] = TV(xo, TZ), tip = TV(m * TX, TZ - 141.5);
   el("path", { d: `M${r2(a)} ${r2(b)}L${r2(a)} ${r2(tip[1] + 2.3)}A2.3 2.3 0 0 ${m > 0 ? 0 : 1} ${r2(c)} ${r2(tip[1] + 2.3)}L${r2(c)} ${r2(b)}`, class: "kf" });
   rect(TV, m * (TX - .8), armZ(19.25), m * (TX + .8), armZ(24.75), "kf", .3);   // button on top
-  ell(TV, m * 6.2, -4, 1.1, 1.9, "h");                                 // nose pad (under the bridge)
+  if (m > 0) {
+    rect(TV, 64.5, armZ(25), 67.5, armZ(76), "h");                     // battery L
+    rect(TV, 66.5, armZ(3), 67.3, armZ(23), "h");                      // power board
+  } else {
+    rect(TV, -64.5, armZ(47), -67.5, armZ(76), "h");                   // battery R
+    rect(TV, -66.5, armZ(15), -67.3, armZ(45), "h");                   // main board
+  }
+  rect(TV, m * 64.1, armZ(80), m * 65.3, armZ(84), "h");               // bone-conduction speaker
+  G = null;
 });
-rect(TV, -5.15, -.55, 5.15, .55, "kf");                                 // bridge
-rect(TV, -7, -.45, 7, .45, "kf", .3);                                   // brow bar
-// hidden internals
-rect(TV, 54.5, armZ(25), 57.5, armZ(76), "h");                          // battery L
-rect(TV, -54.5, armZ(47), -57.5, armZ(76), "h");                        // battery R
-rect(TV, 56.5, armZ(3), 57.3, armZ(23), "h");                           // power board
-rect(TV, -56.5, armZ(15), -57.3, armZ(45), "h");                        // main board
-rect(TV, -54.5, 2.5, -57.5, -11.5, "h");                                // display engine
-rect(TV, 53.8, -2.55, 57.8, .95, "h");                                  // camera
-[-1, 1].forEach(m => rect(TV, m * 54.1, armZ(80), m * 55.3, armZ(84), "h"));   // bone-conduction speakers
+rect(TV, -10.05, -.55, 10.05, .55, "kf");                               // bridge
+rect(TV, -11, -.45, 11, .45, "kf", .3);                                 // brow bar
+rect(TV, -64.5, 2.5, -67.5, -11.5, "h");                                // display engine
+rect(TV, 63, -2.55, 67, .95, "h");                                      // camera
+// splay angle on the left arm
+{
+  const r = 90, ref = TV(TX, TZ - r), arm = TV(TX + (r * sn), TZ - r * cs);
+  line(TV(TX, TZ - 62), TV(TX, TZ - 98), "c");
+  el("path", { d: `M${pts([ref])} A${r} ${r} 0 0 1 ${pts([arm])}`, class: "d" });
+  txt(ref[0] - 1.2, ref[1] - 1, "3°", "dt", "end");
+}
 // dimensions
-dimV(...TV(58.5, -4.6), ...TV(58.5, -146.1), FX + 66, "141  (arm, from hinge)");
-dimV(...TV(58.5, 1.6), ...TV(58.5, -146.1), FX + 74, "147.7  (overall depth)");
-dimH(...TV(-53.9, -125), ...TV(53.9, -125), TY - 125, "107.8  (inside, between arms)");
-dimV(...TV(-58.5, -4.6), ...TV(-58.5, armZ(22)), FX - 64, "22");
-txt(FX - 66.5, TV(0, armZ(11))[1] + 6.5, "to button", "vs", "middle", -90);
+const tipZ = TZ - 141.5 * cs, tipX = TX + 2.3 + 141.5 * sn;
+dimV(...TV(69, 1.6), ...TV(tipX - 2, tipZ), FX + 84, "147.5  (overall depth)");
+dimH(...TV(-tipX, tipZ + 2), ...TV(tipX, tipZ + 2), TY + tipZ - 4, "152  (at the arm tips)");
+{ const u = 105, zi = TZ - u * cs, xi = TX - 2.3 + u * sn;
+  dimH(...TV(-xi, zi), ...TV(xi, zi), TY + zi, "139  (inside, at the ears)"); }
+{ const u = 8, zi = TZ - u * cs, xi = TX - 2.3 + u * sn;
+  dimH(...TV(-xi, zi), ...TV(xi, zi), TY + zi - 5, "128  (inside, at the hinges)"); }
+dimV(...TV(-68.5, TZ), ...TV(-68.5 - 22 * sn, armZ(22)), FX - 77, "22");
+txt(FX - 79.5, TV(0, armZ(11))[1] + 6.5, "to button", "vs", "middle", -90);
 // view A arrow (looking at the right arm from the outside)
-el("line", { x1: 16, y1: r2(TV(0, -70)[1]), x2: 28.5, y2: r2(TV(0, -70)[1]), class: "d", "marker-end": "url(#ar)" }).setAttribute("stroke-width", ".3");
-txt(16, TV(0, -70)[1] - 1.5, "A", "vt");
-txt(26, 22, "TOP VIEW", "vt"); txt(26, 25.4, "Scale 1:1 · hidden parts dashed", "vs");
-balloon(9, TV(57.6, -3.8), [170, TY - 8]);
-balloon(10, TV(58.5, -60), [170, TY - 60]);
-
+el("line", { x1: 12.5, y1: r2(TV(0, -40)[1]), x2: 23.5, y2: r2(TV(0, -40)[1]), class: "d", "marker-end": "url(#ar)" }).setAttribute("stroke-width", ".3");
+txt(13, TV(0, -40)[1] - 1.5, "A", "vt");
+txt(22, 16, "TOP VIEW", "vt"); txt(22, 19.4, "Scale 1:1 · hidden parts dashed · arms splay 3° outwards", "vs");
+balloon(9, TV(67.6, -3.8), [FX + 91, TY - 8]);
+balloon(10, TV(TX + 2.3 + 55 * sn, TZ - 55), [FX + 91, TY - 60]);
 // ===================== SIDE VIEW (wearer's left) =====================
 function armProfile(P) {
   const p = (u, v) => P(-4.6 - u * 10, 10.5 + v * 10);
@@ -311,25 +323,23 @@ balloon(5, A(-6, 8.6), [A(-6, 0)[0], 98]);
   txt(cx - 20, 104, "SECTION B–B", "vt"); txt(cx - 20, 107.4,"Scale 5:1 · through the left arm", "vs");
 }
 
-// ===================== DETAIL C: camera end piece (5:1) =====================
+// ===================== DETAIL C: camera end piece (4:1) =====================
 {
-  const k = 5, cx = 300, cy = 142;
+  const k = 4, cx = 304, cy = 140;
   const D = (x, y) => [cx + x * k, cy - y * k];
-  const [a, b] = D(-2.5, 2.9), [c, d] = D(2.5, -2.9);
-  el("rect", { x: r2(a), y: r2(b), width: r2(c - a), height: r2(d - b), rx: 6, class: "kf" });
+  const [a, b] = D(-4, 2.9), [c, d] = D(4, -2.9);
+  el("rect", { x: r2(a), y: r2(b), width: r2(c - a), height: r2(d - b), rx: 4.8, class: "kf" });
   el("circle", { cx, cy, r: 1.05 * k, class: "k" });
   el("circle", { cx, cy, r: .5 * k, class: "k" }).setAttribute("fill", "#222");
   el("circle", { cx, cy: r2(cy + .78 * k), r: .28 * k, class: "t2" });
-  line(D(-3.6, 0), D(3.6, 0), "c"); line(D(0, -3.8), D(0, 3.8), "c");
-  dimH(...D(-2.5, 2.9), ...D(2.5, 2.9), cy - 2.9 * k - 5, "5");
-  dimV(...D(2.5, 2.9), ...D(2.5, -2.9), cx + 2.5 * k + 6, "5.8");
-  balloon(6, D(.35, .35), [cx - 2.5 * k - 10, cy - 8]);
-  balloon(7, D(0, -.78), [cx - 2.5 * k - 10, cy + 8]);
-  txt(cx + 2.5 * k + 10, cy - 1.5, "Ø1 camera opening", "vs");
-  txt(cx + 2.5 * k + 10, cy + 1.5, "Ø2.1 screw-head ring", "vs");
-  txt(cx - 18, 104, "DETAIL C", "vt"); txt(cx - 18, 107.4,"Scale 5:1 · left end piece, front", "vs");
+  line(D(-5, 0), D(5, 0), "c"); line(D(0, -3.8), D(0, 3.8), "c");
+  dimH(...D(-4, 2.9), ...D(4, 2.9), cy - 2.9 * k - 5, "8");
+  dimV(...D(4, 2.9), ...D(4, -2.9), cx + 4 * k + 6, "5.8");
+  balloon(6, D(.35, .35), [cx - 4 * k - 8, cy - 7]);
+  balloon(7, D(0, -.78), [cx - 4 * k - 8, cy + 7]);
+  txt(cx, cy + 2.9 * k + 5, "Ø1 camera opening · Ø2.1 screw-head ring", "vs", "middle");
+  txt(cx - 18, 104, "DETAIL C", "vt"); txt(cx - 18, 107.4, "Scale 4:1 · left end piece, front", "vs");
 }
-
 // ===================== PARTS LIST =====================
 const PARTS = [
   ["Front frame", "Thin metal wire rims, double bridge", 1],
@@ -372,14 +382,13 @@ const PARTS = [
     "NOTES",
     "1. All dimensions in mm, from the HALO 3D model.",
     "2. Third-angle projection. Hidden parts are dashed.",
-    "3. Frame size 52 □ 7 – 141 (lens, bridge, arm).",
-    "4. Fit check before tooling: the 7 mm bridge and",
-    "    108 mm between the arms are smaller than",
-    "    typical adult frames (16–20 mm bridge, about",
-    "    135–145 mm between the arms). Scale the front",
-    "    to fit a real head.",
-    "5. Arms drawn parallel. A real frame splays them",
-    "    slightly outwards to grip the head.",
+    "3. Frame size 52 □ 18 – 141 (lens, bridge, arm):",
+    "    a standard adult medium fit.",
+    "4. Arms splay 3° outwards from the hinges:",
+    "    128 mm apart at the hinges, 139 mm at the",
+    "    ears. Arms flex a little to grip the head.",
+    "5. Rev B: front widened from 117 to 138 mm,",
+    "    bridge from 7 to 18 mm, end pieces 5 → 8 mm.",
     "6. This is the product design. The Stage 1",
     "    prototype is built differently (BUILD_STAGE1.md).",
     "7. Print on A3 at 100% for true size (1:1)."
@@ -397,7 +406,7 @@ const PARTS = [
   line([x0, y0 + 13], [x1, y0 + 13], "t2");
   txt(x0 + 3, y0 + 6.4, "HALO SMART GLASSES", "big");
   txt(x0 + 3, y0 + 10.8, "General arrangement · product design", "nt");
-  const cells = [["DRAWING NO.", "HALO-GA-001"], ["REV", "A"], ["SCALE", "1:1 (A3)"], ["UNITS", "mm"], ["DATE", "2026-11-30"], ["SHEET", "1 of 1"]];
+  const cells = [["DRAWING NO.", "HALO-GA-001"], ["REV", "B"], ["SCALE", "1:1 (A3)"], ["UNITS", "mm"], ["DATE", "2026-11-30"], ["SHEET", "1 of 1"]];
   const w = (x1 - x0 - 30) / 3;
   cells.forEach(([k, v], i) => {
     const cx = x0 + (i % 3) * w, cy = y0 + 13 + Math.floor(i / 3) * 9;

@@ -58,7 +58,7 @@
 <body>
 <div id="title">
   <h1>HAL<span>O</span></h1>
-  <p>Smart glasses concept · built to real part sizes · ~12 cm wide · ~40–45 g estimate</p>
+  <p>Smart glasses concept · built to real part sizes · adult size 52-18-141 · ~14 cm wide · ~40–45 g estimate</p>
   <div id="hint">Drag to rotate · scroll to zoom · pick a finish below · X-ray shows what's inside · with HUD on, the display is visible from behind only · Wearer view looks out through the lens</div>
 </div>
 <div id="info" hidden><button class="x" id="infoClose" aria-label="Close">✕</button><h2 id="infoTitle"></h2><div id="infoBody"></div><div class="part" id="infoPart"></div></div>
@@ -212,7 +212,7 @@ function part(explode, opts, ...meshes) {
 const side = (o, s) => { if (s < 0) { o.position.x *= -1; o.scale.x *= -1; } return o; };
 
 // ---------- front frame (thin metal wire rims) ----------
-const LX = 2.85;
+const LX = 3.4;            // lens centre: 52 mm lenses with an 18 mm bridge (frame size 52-18-141)
 const rimShape = lensOutline(new THREE.Shape());
 rimShape.holes.push(lensOutline(new THREE.Path(), .955, .94, .02));
 const rimGeo = new THREE.ExtrudeGeometry(rimShape, { depth:.08, bevelEnabled:true, bevelSize:.03, bevelThickness:.03, bevelSegments:3, curveSegments:48 });
@@ -220,21 +220,21 @@ rimGeo.translate(0, 0, -.04);
 const lensGeo = new THREE.ShapeGeometry(lensOutline(new THREE.Shape(), .97, .955, .02), 48);
 
 // double bridge: a thin arch plus a straight brow bar
-const bridgeGeo = new THREE.TorusGeometry(.46, .055, 12, 32, Math.PI);
+const bridgeGeo = new THREE.TorusGeometry(.95, .055, 12, 32, Math.PI);
 
 const front = part([0,0,0], {},
   side(mesh(rimGeo, M.front,  LX, 0, 0),  1),
   side(mesh(rimGeo, M.front,  LX, 0, 0), -1),
-  mesh(bridgeGeo, M.front, 0, .62, 0),
-  mesh(box(1.4,.09,.09,.04), M.front, 0, 1.45, 0),            // straight brow bar
-  // end pieces: 5 x 5.8 x 4.4 mm, just big enough for a ~4 mm camera module (left) and the display engine (right)
-  mesh(box(.5,.58,.44,.12), M.front,  5.58, 1.12, -.06),
-  mesh(box(.5,.58,.44,.12), M.front, -5.58, 1.12, -.06),
-  mesh(box(.4,.5,.2,.07), M.metal,  5.62, 1.07, -.38),         // hinges
-  mesh(box(.4,.5,.2,.07), M.metal, -5.62, 1.07, -.38),
+  (() => { const b = mesh(bridgeGeo, M.front, 0, .62, 0); b.scale.y = .6; return b; })(),   // low arch across the 18 mm bridge
+  mesh(box(2.2,.09,.09,.04), M.front, 0, 1.45, 0),            // straight brow bar
+  // end pieces: 8 x 5.8 x 4.4 mm, with room for a ~4 mm camera module (left) and the display engine (right)
+  mesh(box(.8,.58,.44,.12), M.front,  6.5, 1.12, -.06),
+  mesh(box(.8,.58,.44,.12), M.front, -6.5, 1.12, -.06),
+  mesh(box(.4,.5,.2,.07), M.metal,  6.62, 1.07, -.38),         // hinges
+  mesh(box(.4,.5,.2,.07), M.metal, -6.62, 1.07, -.38),
 );
 const padGeo = new THREE.SphereGeometry(.25, 20, 14);
-[-1,1].forEach(s => { const p = mesh(padGeo, M.pad, .62*s, -.42, -.4); p.scale.set(.45,1,.75); front.add(p); });
+[-1,1].forEach(s => { const p = mesh(padGeo, M.pad, 1.0*s, -.42, -.4); p.scale.set(.45,1,.75); front.add(p); });
 
 // matching screw-head details on both end pieces. The left one hides the camera lens.
 const FZ = .165;          // front face of the end pieces
@@ -245,13 +245,13 @@ function rivet(x) {
   g.add(mesh(new THREE.CircleGeometry(.05, 32), M.pinhole, 0, 0, -.001));   // both centers dark, so the pair matches
   front.add(g); return g;
 }
-const camFace = rivet(5.58);    // camera: the dark center of the left rivet is the pinhole lens
-rivet(-5.58);                   // matching rivet on the right, purely decorative
+const camFace = rivet(6.5);     // camera: the dark center of the left rivet is the pinhole lens
+rivet(-6.5);                    // matching rivet on the right, purely decorative
 const led = mesh(new THREE.CircleGeometry(.028, 16), M.ledOff, 0, -.078, .002); camFace.add(led);   // sits in the ring
 
 // mic pinholes on the underside of both end pieces (the brow bar is too thin for a mic)
 const micHoles = new THREE.Group();
-[-5.58, 5.58].forEach(x => { const h = mesh(new THREE.CircleGeometry(.03, 12), M.pinhole, x, 0, 0); h.rotation.x = Math.PI/2; micHoles.add(h); });
+[-6.5, 6.5].forEach(x => { const h = mesh(new THREE.CircleGeometry(.03, 12), M.pinhole, x, 0, 0); h.rotation.x = Math.PI/2; micHoles.add(h); });
 micHoles.position.set(0, .825, -.06); front.add(micHoles);
 
 const lenses = part([0,0,.9], {}, side(mesh(lensGeo, M.lens, LX, 0, 0), 1), side(mesh(lensGeo, M.lens, LX, 0, 0), -1));
@@ -318,7 +318,7 @@ let shadeOn = false;
 // ---------- temples: slim, built to real part sizes (1 unit = 1 cm) ----------
 // About 7 mm tall and 4.6 mm thick all the way back, so the arm looks like a plain slim arm.
 // Inside (~6 x 3.4 mm of room): a long thin battery cell, a narrow board, a small transducer.
-const TX = 5.62;
+const TX = 6.62;
 function templeGeo() {
   const s = new THREE.Shape();             // (u = distance back from hinge, v = height)
   s.moveTo(0, .34);
@@ -386,7 +386,7 @@ powerBoard.position.set(TX + .07, 1.06, armZ(1.3));
 
 // camera module, inside the left end piece behind the screw-head lens (~4 x 4 x 3.5 mm)
 const sensor = part([1.4, .6, .8], { internal:true }, mesh(box(.4,.4,.35,.05), M.module, 0,0,0));
-sensor.position.set(5.58, 1.12, -.08);
+sensor.position.set(6.5, 1.12, -.08);
 
 // batteries: long thin LiPo cells (3 x 5 mm cross-section) running along each arm
 const batL = part([ 1.8,0,0], { internal:true }, mesh(box(.3,.5,5.1,.05), M.cell, 0,0,0)); batL.position.set( TX - .02, 1.05, armZ(5.05));
@@ -407,6 +407,17 @@ const boneR = part([  1.1,-1.2,0], { internal:true }, bcR); boneR.position.set(-
 const flex = part([-1.2, 1.2, 0], { internal:true },
   mesh(new THREE.BoxGeometry(.03,.2,1.4), M.copper, -TX + .04, 1.05, -1.2),
   mesh(new THREE.BoxGeometry(.03,.2,1.4), M.copper,  TX - .04, 1.05, -1.2));
+// arms splay 3° outwards from the hinges, like a real frame: 128 mm apart at the hinges, ~139 mm at the ears
+const SPLAY = 3 * Math.PI / 180;
+function splay(o, s) {                    // s = +1 wearer's left arm (+x), -1 right arm
+  const th = -s * SPLAY, px = s * TX, pz = TZ;
+  const dx = o.position.x - px, dz = o.position.z - pz;
+  o.position.x = px + dx * Math.cos(th) + dz * Math.sin(th);
+  o.position.z = pz - dx * Math.sin(th) + dz * Math.cos(th);
+  o.rotation.y += th;
+}
+[templeL, plateL, btnL, charge, powerBoard, batL, boneL].forEach(o => splay(o, 1));
+[templeR, plateR, btnR, touch, board, batR, boneR].forEach(o => splay(o, -1));
 parts.forEach(p => p.base = p.group.position.clone());
 
 // ---------- finish picker ----------
