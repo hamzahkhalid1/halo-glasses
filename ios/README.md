@@ -14,6 +14,10 @@ A native iPhone app for the HALO glasses. It replaces the HALO Link web page and
 - **Turn-by-turn directions** from Apple Maps on the glasses (free).
 - **iPhone notifications** (messages, calls, alerts) on the glasses display.
 - **Teleprompter:** your notes scroll on the glasses at your speaking speed.
+- **Fall detection** (with a small motion sensor on the glasses): countdown, alarm and one-tap call to your emergency contact.
+- **Allergy alert:** reads an ingredients label and warns you about your allergens.
+- **Meeting notes:** a summary of key points, decisions and action items. Nothing is recorded.
+- **Quick capture:** "Note: ...", "Remind me to ..." and "Add ... to my shopping list" go straight into Apple Reminders.
 - **Watch list alerts** with a buzz, **memory** of what you've seen, a **glasses display mirror**, and **auto-reconnect**.
 - The same futuristic HUD look as HALO Link.
 
@@ -36,7 +40,7 @@ It works with both glasses firmwares: `halo_stage1` (camera, display, touch) and
 
 1. Go to https://github.com/hamzahkhalid1/halo-glasses
 2. Click **Code → Download ZIP** and unzip it.
-3. The app files are in `ios/HALO/`. There are 14 `.swift` files.
+3. The app files are in `ios/HALO/`. There are 18 `.swift` files.
 
 ## 2. Create the Xcode project
 
@@ -51,7 +55,7 @@ It works with both glasses firmwares: `halo_stage1` (camera, display, touch) and
 ## 3. Add the HALO files
 
 1. In the left sidebar, select `ContentView.swift` and the `...App.swift` file Xcode made. Right-click → **Delete** → **Move to Trash**.
-2. Drag all 14 files from `ios/HALO/` into the yellow **HALO** folder in the sidebar.
+2. Drag all 18 files from `ios/HALO/` into the yellow **HALO** folder in the sidebar.
 3. In the dialog, choose **Copy files to destination** and tick the **HALO** target. Click Finish.
 
 ## 4. Settings
@@ -59,7 +63,7 @@ It works with both glasses firmwares: `halo_stage1` (camera, display, touch) and
 Click the blue **HALO** project at the top of the sidebar, then the **HALO** target.
 
 1. **General → Minimum Deployments:** set iOS to **26.0**.
-2. **Info** tab: hover over any row, click **+**, and add these four keys (start typing "Privacy" to find them):
+2. **Info** tab: hover over any row, click **+**, and add these five keys (start typing "Privacy" to find them):
 
    | Key | Value |
    |---|---|
@@ -67,6 +71,7 @@ Click the blue **HALO** project at the top of the sidebar, then the **HALO** tar
    | Privacy - Microphone Usage Description | HALO listens while you hold the talk button. |
    | Privacy - Speech Recognition Usage Description | HALO turns your voice into text on this iPhone. |
    | Privacy - Location When In Use Usage Description | HALO uses your location for turn-by-turn directions. It stays on this iPhone. |
+   | Privacy - Reminders Full Access Usage Description | HALO saves your quick notes and reminders to Reminders. |
 
 3. Optional: under **Signing & Capabilities**, click **+ Capability → Background Modes** and tick **Uses Bluetooth LE accessories** (keeps the glasses linked while the screen is locked) and **Location updates** (keeps directions going while the screen is locked).
 
@@ -115,6 +120,10 @@ In the app's **Settings** tab:
 - **Go tab (directions):** search a place, pick Walk or Drive, and tap it. The glasses show the next turn (for example `-> 80 m  Right: High St`) and HALO speaks it before each turn. Or just say **"Take me to the station"**, and **"Stop directions"** to end.
 - **iPhone notifications:** the first time the glasses connect, the iPhone asks to **pair** with HALO, then **"Allow HALO to receive your notifications?"**. Tap Pair and Allow. Notifications then show on the glasses for 6 seconds. Turn them off in the app's Settings, or stop sharing in iPhone Settings → Bluetooth → ⓘ next to HALO.
 - **Teleprompter** (Live tab): paste your notes, set the speed, tap **Start on the glasses**. Tap the glasses touch pad to pause and resume (or, in manual mode, for the next part). You can also say "Start teleprompter".
+- **Fall detection** (needs the motion sensor, see BUILD_STAGE1.md section 13): in **Settings → Fall detection**, add an emergency contact and tap **Test the alert**. After a fall, the glasses ask "Did you fall?" and the phone counts down 30 seconds. Tap the glasses if you're OK. Otherwise the phone sounds an alarm and shows one-tap buttons to **call** your contact or **text them your location**. iPhones don't let apps call by themselves, so for automatic emergency calls use the iPhone's Emergency SOS or an Apple Watch.
+- **Allergy alert:** pick your allergies in **Settings → Allergies**. Then look at an ingredients list and say **"Is this safe for me?"**. HALO warns about each allergen and its other names (milk: whey, casein...), and about "may contain" traces. Small print can be missed: always check the label too.
+- **Meeting notes** (Ask tab): tap **Start meeting notes** after telling everyone, or say "Start meeting notes". Tap **Stop and summarise** at the end. You get key points, decisions and action items; share them to Notes, Mail or Messages. The word-for-word text is deleted after the summary.
+- **Quick capture:** say **"Note: call the plumber"** (saved in a Reminders list called HALO Notes), **"Remind me to call Mum at 6pm"** or **"Remind me in 20 minutes to check the oven"** (a reminder with an alert), or **"Add milk to my shopping list"**.
 - **Ask tab:** hold the glowing orb and talk with the iPhone mic, tap a quick question, or type one.
 - **Watch tab:** pick things to be alerted about, and see what you've seen this session.
 - **Settings tab:** choose where answers are spoken: the robot voice on the glasses, or a natural voice on the phone or earbuds.

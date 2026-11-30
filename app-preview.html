@@ -41,6 +41,25 @@ textarea.field{font-family:var(--sf)}
 .place{display:flex;align-items:center;gap:8px;padding:10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(94,230,255,.12);cursor:pointer;text-align:left;color:#fff;font:15px var(--sf)}
 .place div{flex:1}.place small{display:block;color:var(--mute);font-size:12px}.place b{font:500 12px var(--mono);color:var(--hud2)}
 .mono{font-family:var(--mono)}
+.fall{position:absolute;inset:0;z-index:20;background:rgba(0,0,0,.9);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:28px;text-align:center}
+.fall.show{display:flex}
+.sheet{position:absolute;inset:0;z-index:19;background:rgba(0,0,0,.55);display:none;align-items:flex-end;padding:10px}
+.sheet.show{display:flex}
+.sheetBox{width:100%;background:#1c2228;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px;text-align:center}
+.sheetBox button{border:0;border-radius:12px;padding:13px;font:600 16px var(--sf);cursor:pointer;background:rgba(255,255,255,.06);color:var(--hud2)}
+.sheetBox #sheetNo{color:#fff}
+.fallIcon{font-size:50px;color:var(--warn)}
+.fall h2{margin:0;font-size:30px}
+.fallCount{font:600 22px var(--mono);color:var(--warn);margin:0}
+.fall button{width:100%;border:0;border-radius:12px;font:600 17px var(--sf);padding:14px;cursor:pointer}
+.fallCall{background:#e5383b;color:#fff}
+.fallText{background:none;color:var(--warn);border:1px solid var(--warn)!important;padding:10px!important}
+.fallOk{background:none;color:#fff;font-size:19px!important}
+.chipbtn{font:500 12px var(--mono);padding:7px 0;border-radius:99px;background:none;border:1px solid rgba(94,230,255,.15);color:var(--mute);cursor:pointer}
+.chipbtn.on{background:var(--warn);border-color:var(--warn);color:#000}
+.note2{padding:10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(94,230,255,.12);cursor:pointer}
+.note2 b{display:block;font-size:15px}.note2 small{color:var(--mute);font-size:12px}
+.note2 pre{white-space:pre-wrap;font:13px/1.4 var(--sf);margin:8px 0 0;display:none}.note2.open pre{display:block}
 @media (max-width:430px){
   body{padding:0 0 20px;background:var(--bg)} .note:first-of-type{display:none}
   .phone{width:100vw;height:100dvh;border-radius:0;padding:0;box-shadow:none}
@@ -166,6 +185,24 @@ input.field::placeholder{color:#5d6b70}
   <div class="bgfx"></div>
   <div class="status"><span id="clock">9:41</span><span class="sicons"><i style="width:3px;height:5px"></i><i style="width:3px;height:7px"></i><i style="width:3px;height:9px"></i><i style="width:3px;height:11px"></i>&nbsp;<i style="width:24px;height:11px;border-radius:3px;opacity:.9"></i></span></div>
   <div class="island"></div>
+  <div class="fall" id="fall">
+    <div class="fallIcon">⚠</div>
+    <h2 id="fallTitle">Did you fall?</h2>
+    <p class="fallCount" id="fallCount">Help in 30 s</p>
+    <p class="cap" id="fallHint">Tap the glasses touch pad or press I'm OK.</p>
+    <button class="fallCall" id="fallCall">📞 Call Mum</button>
+    <button class="fallText" id="fallText">📍 Text my location</button>
+    <p class="cap" style="text-align:center">For emergency services, hold the side button and a volume button (Emergency SOS).</p>
+    <button class="fallOk" id="fallOk">I'm OK</button>
+  </div>
+  <div class="sheet" id="askSheet">
+    <div class="sheetBox">
+      <b>Have you told everyone you're taking notes?</b>
+      <p class="cap">In many places you need everyone's agreement before taking notes of a conversation.</p>
+      <button id="sheetYes">Yes, everyone knows</button>
+      <button id="sheetNo">Cancel</button>
+    </div>
+  </div>
   <div class="alert" id="alert"><span>⚠</span><span><b>Watch: </b><span id="alertText">person in view</span></span></div>
 
   <div class="views" id="views">
@@ -268,6 +305,13 @@ TO TALK</div></div>
         <div class="row"><input class="field" id="q" placeholder="Type a question..."><button class="btn" id="askBtn">Ask</button></div>
       </div>
       <div class="panel">
+        <div class="lab"><span>Meeting notes</span><span id="mnLab">0 SAVED</span></div>
+        <div id="mnLive" style="display:none;align-items:center;gap:8px"><span style="width:9px;height:9px;border-radius:50%;background:var(--warn)"></span><span class="mono" id="mnTime">0:00</span><span class="mono mute" id="mnWords" style="font-size:12px">· 0 words</span></div>
+        <div><button class="btn" id="mnBtn">Start meeting notes</button></div>
+        <div id="mnList" style="display:flex;flex-direction:column;gap:8px"></div>
+        <p class="cap">Speech is turned into text on this iPhone and nothing is recorded. When you stop, Apple's on-device AI writes key points, decisions and action items, and the word-for-word text is deleted.</p>
+      </div>
+      <div class="panel">
         <div class="lab"><span>Conversation</span><button id="clearChat">Clear</button></div>
         <p class="mute" id="noMsg" style="font:500 11px var(--mono);text-align:center">No questions yet</p>
         <div class="msgs" id="msgs"></div>
@@ -338,6 +382,20 @@ TO TALK</div></div>
         <p class="foot">👍 read text &nbsp; ✌️ translate &nbsp; 👉 what's that? &nbsp; ✋ stop</p>
       </div>
       <div class="panel" style="gap:12px">
+        <div class="lab"><span>Fall detection</span><span id="fdLab">ON</span></div>
+        <div class="tog"><div>Detect falls<p class="cap">Needs the small motion sensor on the glasses</p></div><button class="sw on" id="fdSw"></button></div>
+        <input class="field" id="fdName" placeholder="Emergency contact name" value="Mum">
+        <input class="field" id="fdNum" placeholder="Their phone number" value="+44 7700 900123">
+        <div><button class="btn ghost" id="fdTest">Test the alert</button></div>
+        <p class="cap">After a fall, the glasses ask "Did you fall?" and the phone counts down 30 seconds. Tap the glasses if you're OK. If not, the phone sounds an alarm and shows one-tap buttons to call or text your contact with your location. iPhones don't let apps call by themselves, so for automatic emergency calls use Emergency SOS or an Apple Watch.</p>
+      </div>
+      <div class="panel">
+        <div class="lab"><span>Allergies</span><span id="alLab">0 SET</span></div>
+        <div class="grid" id="alGrid"></div>
+        <input class="field" id="alCustom" placeholder="Anything else, comma separated (e.g. kiwi)">
+        <p class="cap">Say "Is this safe for me?" while looking at an ingredients list. HALO reads it, translates it if needed, and warns you about these and their other names (for example milk: whey, casein). Always check the label yourself too.</p>
+      </div>
+      <div class="panel" style="gap:12px">
         <div class="lab"><span>Traffic warnings</span><span id="trLab">NEEDS PACK</span></div>
         <div class="tog"><div>Warn me about cars and bikes<p class="cap">Buzz, flash and speak when one is coming towards you</p></div><button class="sw on" id="trSw"></button></div>
         <p class="cap">Needs the Traffic &amp; objects pack below. It only sees what's in front of you, a few times a second, and it can't always tell a parked car you walk right up to from a moving one. An extra pair of eyes, not a safety device: always look yourself.</p>
@@ -390,6 +448,7 @@ TO TALK</div></div>
 <div class="arms">
   <button id="demoMsg">📱 Message arrives<small>iPhone notification</small></button>
   <button id="demoCar">🚗 Car approaching<small>traffic warning</small></button>
+  <button id="demoFall">🤕 Wearer falls<small>fall detection</small></button>
 </div>
 <p class="note">Connect the glasses, then try the arm buttons and the hand signs (as if you held your hand in front of the glasses). On a phone, scroll down to find them.</p>
 
@@ -509,7 +568,7 @@ function sendNote(){ const t = $("note").value.trim(); if (t) { setOled(t); $("n
 $("noteBtn").onclick = sendNote; $("note").onkeydown = e => e.key === "Enter" && sendNote();
 
 // ask
-const QUICK = ["What am I looking at?","Take me to the station","Read this","Translate this","What colour is this?","Calories in this?","What plant is this?","What landmark is this?","What dog breed is that?","What did I see earlier?","What time is it?","How many people are here?","Repeat"];
+const QUICK = ["What am I looking at?","Is this safe for me?","Remind me in 10 minutes to stretch","Note: buy batteries","Add milk to my shopping list","Take me to the station","Read this","Translate this","What colour is this?","Calories in this?","What plant is this?","What landmark is this?","What dog breed is that?","What did I see earlier?","What time is it?","How many people are here?","Repeat"];
 // questions that need a specific kind of look (same rules as the app)
 const LOOKS = [
   [/\btranslat|in english|what does (this|that|it) mean/, "translate"],
@@ -576,6 +635,10 @@ function addMsg(who, text){
 function ask(q){
   q = q.trim(); if (!q) return;
   addMsg("you", q);
+  const cap = captureAnswer(q); if (cap) return say(cap);
+  if (/\b(start|begin|take) (the )?(meeting )?notes\b/i.test(q)) { mnStart(); return; }
+  if (/\b(stop|end|finish) (the )?(meeting )?notes\b/i.test(q)) { mnStop(); return; }
+  if (/\b(allerg\w*|safe for me|safe to eat|can i eat|ingredients?|check (the )?label)\b/i.test(q)) return allergyCheck();
   if (/\b(stop|cancel|end) (the )?(navigation|directions)\b/i.test(q)) { stopNav(); return say("Directions stopped."); }
   const go = q.match(/^(?:take me|navigate|directions|get me|go|walk me) (?:to|towards) (.+?)[?.!]*$/i);
   if (go) return say(startNav(go[1][0].toUpperCase() + go[1].slice(1)));
@@ -794,6 +857,131 @@ $("tpPause").onclick = () => { tpPaused = !tpPaused; $("tpPause").textContent = 
 $("tpBack").onclick = () => { if (tpI > 0) { tpI--; tpShow(); } };
 $("tpStop").onclick = () => tpStop("HALO\nready");
 tpBuild();
+
+// ---------- quick capture (to Apple Reminders) ----------
+function captureAnswer(q){
+  let m;
+  if ((m = q.match(/^(?:add|put)\s+(.+?)\s+(?:to|on)\s+(?:my\s+|the\s+)?(.+?)\s+list[.!]?$/i))) return `Added ${cap1(m[1])} to ${cap1(m[2])}.`;
+  if ((m = q.match(/^(?:note|take a note|make a note|write down|jot down)[:,]?\s+(?:that\s+)?(.+)$/i))) return `Noted: ${cap1(m[1].replace(/[.!?]+$/, ""))}.`;
+  if ((m = q.match(/^remind me\s+(.+)$/i))) {
+    let t = m[1], when = null, n;
+    if ((n = t.match(/\bin\s+(\d+)\s+(minutes?|mins?|hours?)\b/i))) {
+      const d = new Date(Date.now() + +n[1] * (/^h/i.test(n[2]) ? 3600e3 : 60e3)); when = d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}); t = t.replace(n[0], "");
+    } else if ((n = t.match(/\bat\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b/i))) { when = n[1]; t = t.replace(n[0], ""); }
+    t = t.replace(/^\s*(to|that|about)\s+/i, "").trim().replace(/[.!?]+$/, "");
+    return when ? `I'll remind you at ${when}: ${cap1(t)}.` : `Saved to Reminders: ${cap1(t)}.`;
+  }
+  return null;
+}
+const cap1 = s => s.trim() ? s.trim()[0].toUpperCase() + s.trim().slice(1) : s;
+
+// ---------- allergies ----------
+const ALLERGENS = ["peanuts","tree nuts","milk","eggs","gluten","soy","fish","shellfish","molluscs","sesame","mustard","celery","sulphites","lupin"];
+const allergies = new Set(["milk"]);
+function renderAllergies(){
+  $("alGrid").innerHTML = "";
+  ALLERGENS.forEach(a => {
+    const b = document.createElement("button"); b.className = "chipbtn" + (allergies.has(a) ? " on" : ""); b.textContent = a;
+    b.onclick = () => { allergies.has(a) ? allergies.delete(a) : allergies.add(a); renderAllergies(); };
+    $("alGrid").appendChild(b);
+  });
+  const custom = $("alCustom").value.split(",").map(s => s.trim()).filter(Boolean);
+  $("alLab").textContent = (allergies.size + custom.length) + " SET";
+}
+$("alCustom").oninput = renderAllergies;
+function allergyCheck(){
+  const custom = $("alCustom").value.split(",").map(s => s.trim()).filter(Boolean);
+  if (!allergies.size && !custom.length) return say("Choose your allergies in Settings → Allergies first.");
+  if (!live || !hud) return say("The glasses aren't connected. Connect them on the Live tab first.");
+  $("askState").textContent = "Taking a sharp photo..."; setOled("Checking\nlabel...");
+  setTimeout(() => {
+    $("askState").textContent = "Apple Intelligence ready · on-device";
+    // demo label: "Wheat flour, sugar, butter (milk), whey powder, salt. May contain nuts."
+    const hits = [], traces = [];
+    if (allergies.has("gluten")) hits.push(["gluten", "wheat"]);
+    if (allergies.has("milk")) hits.push(["milk", "whey"]);
+    if (allergies.has("tree nuts") || allergies.has("peanuts")) traces.push("nuts");
+    if (hits.length) {
+      showBanner("Contains " + hits.map(h => h[0]).join(" and "));
+      say(`Demo answer: Warning: this contains ${hits.map(h => `${h[0]} (${h[1]})`).join(" and ")}.`, "!! CONTAINS\n" + hits.map(h => h[0].toUpperCase()).join(", "));
+    } else if (traces.length) {
+      say("Demo answer: None of your allergens are listed, but it may contain traces of nuts.", "MAY CONTAIN\nNUTS");
+    } else {
+      say(`Demo answer: I didn't find ${[...allergies, ...custom].join(", ")} in the text I could read. Labels can be hard to read, so check it yourself too.`, "None found\n(check the\nlabel too)");
+    }
+  }, 1300);
+}
+
+// ---------- meeting notes ----------
+let mnTimer = null, mnStartT = 0;
+const mnNotes = [];
+function mnRender(){
+  $("mnLab").textContent = mnTimer ? "LISTENING" : mnNotes.length + " SAVED";
+  $("mnList").innerHTML = "";
+  mnNotes.forEach(n => {
+    const d = document.createElement("div"); d.className = "note2";
+    d.innerHTML = "<b></b><small></small><pre></pre>";
+    d.querySelector("b").textContent = n.title; d.querySelector("small").textContent = n.meta; d.querySelector("pre").textContent = n.summary;
+    d.onclick = () => d.classList.toggle("open");
+    $("mnList").appendChild(d);
+  });
+}
+function mnStart(){
+  if (mnTimer) return;
+  $("askSheet").classList.add("show");
+}
+$("sheetNo").onclick = () => $("askSheet").classList.remove("show");
+$("sheetYes").onclick = () => { $("askSheet").classList.remove("show"); mnBegin(); };
+function mnBegin(){
+  mnStartT = Date.now(); $("mnLive").style.display = "flex"; $("mnBtn").textContent = "Stop and summarise";
+  say("Taking meeting notes. Make sure everyone knows.", "* NOTES\nlistening");
+  mnTimer = setInterval(() => {
+    const s = Math.floor((Date.now() - mnStartT) / 1000);
+    $("mnTime").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    $("mnWords").textContent = `· ${Math.floor(s * 2.3)} words`;
+  }, 1000);
+  mnRender();
+}
+function mnStop(){
+  if (!mnTimer) return say("Meeting notes aren't running.");
+  clearInterval(mnTimer); mnTimer = null; $("mnLive").style.display = "none"; $("mnBtn").textContent = "Writing the summary...";
+  setOled("Writing\nsummary...");
+  setTimeout(() => {
+    mnNotes.unshift({ title: "Launch plan check-in", meta: new Date().toLocaleString([], {dateStyle:"medium", timeStyle:"short"}) + " · 1 min",
+      summary: "Demo summary\n\nKey points\n• The prototype parts arrive this week\n• The iPhone app needs its first Xcode build\n\nDecisions\n• Test fall detection before the demo day\n\nAction items\n• Sam: order two spare motion sensors\n• You: build the app in Xcode by Friday" });
+    $("mnBtn").textContent = "Start meeting notes"; mnRender();
+    say("Meeting notes saved: Launch plan check-in. They're in the Ask tab.", "Notes saved:\nLaunch plan\ncheck-in");
+  }, 1500);
+}
+$("mnBtn").onclick = () => mnTimer ? mnStop() : mnStart();
+
+// ---------- fall detection ----------
+let fallOn = true, fallTimer = null, fallLeft = 30;
+$("fdSw").onclick = () => { $("fdSw").classList.toggle("on"); fallOn = $("fdSw").classList.contains("on"); $("fdLab").textContent = fallOn ? "ON" : "OFF"; };
+function fallStart(){
+  if (!fallOn) { addMsg("sys", "Fall detection is off (Settings)."); return; }
+  if (fallTimer) return;
+  const who = $("fdName").value.trim() || "your contact";
+  fallLeft = 30; $("fallTitle").textContent = "Did you fall?"; $("fallCount").style.display = ""; $("fallHint").style.display = "";
+  $("fallCount").textContent = `Help in ${fallLeft} s`; $("fallCall").textContent = "📞 Call " + who;
+  $("fall").classList.add("show"); setOled("FALL?\nTap the pad\nif you're OK");
+  addMsg("sys", "Fall detected");
+  fallTimer = setInterval(() => {
+    fallLeft--; $("fallCount").textContent = `Help in ${fallLeft} s`;
+    if (fallLeft <= 0) { clearInterval(fallTimer); fallTimer = "done"; $("fallTitle").textContent = "Fall detected"; $("fallCount").style.display = "none"; $("fallHint").textContent = "Call for help with one tap."; }
+  }, 1000);
+}
+function fallStop(){
+  clearInterval(fallTimer); fallTimer = null; $("fall").classList.remove("show");
+  $("fallHint").textContent = "Tap the glasses touch pad or press I'm OK.";
+  setOled("OK, glad\nyou're fine"); addMsg("sys", "You tapped I'm OK. Fall alert cancelled.");
+}
+$("fallOk").onclick = fallStop;
+$("fallCall").onclick = () => { $("fallHint").style.display = ""; $("fallHint").textContent = "In the app this calls " + ($("fdNum").value || "your contact") + "."; };
+$("fallText").onclick = () => { $("fallHint").style.display = ""; $("fallHint").textContent = "In the app this opens Messages: \"HALO: I may have fallen and need help. I'm here: (map link)\""; };
+$("fdTest").onclick = fallStart;
+$("demoFall").onclick = fallStart;
+renderAllergies(); mnRender();
 
 renderPacks(); renderWatch(); renderSeen(); setState("offline");
 </script>

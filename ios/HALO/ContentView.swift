@@ -84,6 +84,7 @@ struct ContentView: View {
         .tint(.hud)
         .preferredColorScheme(.dark)
         .overlay(alignment: .top) { AlertBanner(model: model) }
+        .overlay { FallOverlay(fall: model.fall) }
     }
 }
 
@@ -372,7 +373,7 @@ struct AskView: View {
     @ObservedObject var brain: Brain
     @State private var question = ""
     @State private var pressing = false
-    private let quick = ["What am I looking at?", "Read this", "Translate this", "What colour is this?", "Calories in this?",
+    private let quick = ["What am I looking at?", "Is this safe for me?", "Remind me in 10 minutes to stretch", "Note: buy batteries", "Read this", "Translate this", "What colour is this?", "Calories in this?",
                          "What plant is this?", "What landmark is this?", "What dog breed is that?",
                          "What did I see earlier?", "What time is it?", "How many people are here?", "Repeat"]
 
@@ -403,6 +404,8 @@ struct AskView: View {
                             HudButton(title: "Ask", action: send)
                         }
                     }.panel()
+
+                    MeetingNotesPanel(notes: model.notes, model: model)
 
                     VStack(alignment: .leading, spacing: 10) {
                         HStack { Label2(text: "Conversation"); Button("Clear") { model.clearConversation() }.font(.mono(11)) }
@@ -552,6 +555,9 @@ struct SettingsView: View {
                         }
                         Text("👍 read text   ✌️ translate   👉 what's that?   ✋ stop").font(.footnote)
                     }.panel()
+
+                    FallPanel(fall: model.fall)
+                    AllergyPanel(allergy: model.allergy)
 
                     VStack(alignment: .leading, spacing: 12) {
                         Label2(text: "Traffic warnings", trailing: model.packs.objectsReady ? (model.trafficWarnings ? "on" : "off") : "needs pack")
@@ -856,5 +862,168 @@ struct PrompterPanel: View {
             Text(prompter.manual ? "Tap the glasses touch pad for the next part." : "Tap the glasses touch pad to pause or resume. Hand signs are off while it runs.")
                 .font(.caption).foregroundStyle(Color.mute)
         }.panel()
+    }
+}
+
+// MARK: - Fall detection
+
+struct FallOverlay: View {
+    @ObservedObject var fall: FallGuard
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        if fall.active {
+            ZStack {
+                Color.black.opacity(0.85).ignoresSafeArea()
+                VStack(spacing: 18) {
+                    Image(systemName: "figure.fall").font(.system(size: 54)).foregroundStyle(Color.warn)
+                    Text(fall.escalated ? "Fall detected" : "Did you fall?").font(.largeTitle.bold())
+                    if let c = fall.countdown {
+                        Text("Help in \(c) s").font(.mono(22, .semibold)).foregroundStyle(Color.warn)
+                        Text("Tap the glasses touch pad or press I'm OK.").font(.footnote).foregroundStyle(Color.mute)
+                    } else {
+                        Text("Call for help with one tap.").font(.subheadline).foregroundStyle(Color.mute)
+                    }
+                    if let url = fall.callURL {
+                        Button { openURL(url) } label: {
+                            Label("Call \(fall.who)", systemImage: "phone.fill").frame(maxWidth: .infinity).padding()
+                        }
+                        .buttonStyle(.borderedProminent).tint(.red)
+                    }
+                    if let url = fall.textURL {
+                        Button { openURL(url) } label: {
+                            Label("Text my location", systemImage: "location.fill").frame(maxWidth: .infinity).padding(10)
+                        }
+                        .buttonStyle(.bordered).tint(.warn)
+                    }
+                    if fall.callURL == nil {
+                        Text("Add an emergency contact in Settings → Fall detection.").font(.footnote).foregroundStyle(Color.warn)
+                    }
+                    Text("For emergency services, hold the side button and a volume button (Emergency SOS).")
+                        .font(.caption).foregroundStyle(Color.mute).multilineTextAlignment(.center)
+                    Button("I'm OK") { fall.cancel() }
+                        .font(.title3.bold()).padding(.top, 6)
+                }
+                .padding(28)
+            }
+            .transition(.opacity)
+        }
+    }
+}
+
+struct FallPanel: View {
+    @ObservedObject var fall: FallGuard
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label2(text: "Fall detection", trailing: fall.enabled ? "on" : "off")
+            Toggle(isOn: $fall.enabled) {
+                VStack(alignment: .leading) { Text("Detect falls"); Text("Needs the small motion sensor on the glasses").font(.caption).foregroundStyle(Color.mute) }
+            }
+            TextField("Emergency contact name", text: $fall.contactName)
+                .textFieldStyle(.plain).padding(10).background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+            TextField("Their phone number", text: $fall.contactNumber)
+                .keyboardType(.phonePad)
+                .textFieldStyle(.plain).padding(10).background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+            HStack {
+                HudButton(title: "Test the alert", ghost: true) { fall.requestNotificationPermission(); fall.trigger() }
+                Spacer()
+            }
+            Text("After a fall, the glasses ask \"Did you fall?\" and the phone counts down 30 seconds. Tap the glasses if you're OK. If not, the phone sounds an alarm and shows one-tap buttons to call or text your contact with your location. iPhones don't let apps call by themselves, so for automatic emergency calls use Emergency SOS or an Apple Watch.")
+                .font(.caption).foregroundStyle(Color.mute)
+        }
+        .panel()
+        .onAppear { if fall.enabled { fall.requestNotificationPermission() } }
+    }
+}
+
+// MARK: - Allergies
+
+struct AllergyPanel: View {
+    @ObservedObject var allergy: AllergyGuard
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label2(text: "Allergies", trailing: "\(allergy.selected.count + allergy.customWords.count) set")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 6)], spacing: 6) {
+                ForEach(AllergyGuard.allergens.map(\.name), id: \.self) { name in
+                    let on = allergy.selected.contains(name)
+                    Button(name) { if on { allergy.selected.remove(name) } else { allergy.selected.insert(name) } }
+                        .font(.mono(12)).frame(maxWidth: .infinity).padding(.vertical, 7)
+                        .foregroundStyle(on ? Color.black : Color.mute)
+                        .background(on ? Color.warn : Color.clear, in: Capsule())
+                        .overlay(Capsule().stroke(on ? Color.warn : Color.hud.opacity(0.15)))
+                        .buttonStyle(.plain)
+                }
+            }
+            TextField("Anything else, comma separated (e.g. kiwi, coconut)", text: $allergy.custom)
+                .textFieldStyle(.plain).padding(10).background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+            Text("Say \"Is this safe for me?\" while looking at an ingredients list. HALO reads it, translates it if needed, and warns you about these and their other names (for example milk: whey, casein). Small or blurry print can be missed, so always check the label yourself too.")
+                .font(.caption).foregroundStyle(Color.mute)
+        }.panel()
+    }
+}
+
+// MARK: - Meeting notes
+
+struct MeetingNotesPanel: View {
+    @ObservedObject var notes: MeetingNotes
+    let model: HaloModel
+    @State private var confirm = false
+    @State private var open: UUID?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label2(text: "Meeting notes", trailing: notes.listening ? "listening" : "\(notes.notes.count) saved")
+            if notes.listening {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let secs = Int(ctx.date.timeIntervalSince(notes.started ?? ctx.date))
+                    HStack {
+                        Circle().fill(Color.warn).frame(width: 9, height: 9)
+                        Text(String(format: "%d:%02d", secs / 60, secs % 60)).font(.mono(15))
+                        Text("· \(notes.words) words").font(.mono(12)).foregroundStyle(Color.mute)
+                        Spacer()
+                    }
+                }
+                HudButton(title: "Stop and summarise") { model.stopNotes() }
+            } else if notes.summarizing {
+                HStack { ProgressView().tint(.hud); Text("Writing the summary on-device...").font(.footnote) }
+            } else {
+                HudButton(title: "Start meeting notes") { confirm = true }
+            }
+            if !notes.status.isEmpty { Text(notes.status).font(.footnote).foregroundStyle(Color.warn) }
+            ForEach(notes.notes) { n in
+                VStack(alignment: .leading, spacing: 6) {
+                    Button { open = open == n.id ? nil : n.id } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(n.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                Text("\(n.date.formatted(date: .abbreviated, time: .shortened)) · \(n.minutes) min").font(.caption).foregroundStyle(Color.mute)
+                            }
+                            Spacer()
+                            Image(systemName: open == n.id ? "chevron.up" : "chevron.down").foregroundStyle(Color.mute)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    if open == n.id {
+                        Text(n.summary).font(.footnote).textSelection(.enabled)
+                        HStack {
+                            ShareLink(item: "\(n.title)\n\n\(n.summary)") { Label("Share", systemImage: "square.and.arrow.up") }.font(.footnote)
+                            Spacer()
+                            Button(role: .destructive) { notes.delete(n) } label: { Label("Delete", systemImage: "trash") }.font(.footnote)
+                        }
+                    }
+                }
+                .padding(10)
+                .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.hud.opacity(0.12)))
+            }
+            Text("Speech is turned into text on this iPhone and nothing is recorded. When you stop, Apple's on-device AI writes key points, decisions and action items, and the word-for-word text is deleted.")
+                .font(.caption).foregroundStyle(Color.mute)
+        }
+        .panel()
+        .confirmationDialog("Have you told everyone you're taking notes?", isPresented: $confirm, titleVisibility: .visible) {
+            Button("Yes, everyone knows") { model.startNotes() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("In many places you need everyone's agreement before taking notes of a conversation.")
+        }
     }
 }

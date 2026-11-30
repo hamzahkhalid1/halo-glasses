@@ -49,6 +49,9 @@ final class Navigator: NSObject, ObservableObject {
 
     func requestPermission() { lm.requestWhenInUseAuthorization() }
 
+    /// Last known position (used for the fall alert's map link).
+    var lastLocation: CLLocation? { lm.location }
+
     func search(_ text: String) async -> [MKMapItem] {
         requestPermission()
         let r = MKLocalSearch.Request()

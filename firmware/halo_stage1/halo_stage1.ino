@@ -6,6 +6,8 @@
     Frames are never stored: each one is sent and then freed. There is no recording feature.
   - Display: shows text the phone sends (detections, Claude's answers) on an SSD1306 OLED.
   - Touch: a TTP223 pad sends "tap" / "hold" events to the phone.
+  - Fall detection (halo_motion.h): with an optional MPU-6050 on the display's wires, a fall shows
+    "FALL?" and the phone counts down to calling your emergency contact. Tap the pad if you're OK.
   - iPhone notifications (halo_ancs.h): messages, calls and other alerts show on the display
     for 6 seconds. The first time, the iPhone asks to pair and to share notifications: tap Pair and Allow.
 
@@ -25,6 +27,7 @@
 #include "esp_camera.h"
 #include <BLE.h>          // the Bluetooth library built into esp32 core 4.x
 #include "halo_ancs.h"     // iPhone notifications on the display
+#include "halo_motion.h"   // fall detection (optional MPU-6050)
 
 // ---------- pick your screen: comment one line out ----------
 #define SCREEN_049   // 0.49" 64x32
@@ -45,7 +48,7 @@ static const BLEUUID SVC_UUID  ("7a1f0001-3c2b-4d8e-9a10-48414c4f0000");
 static const BLEUUID FRAME_UUID("7a1f0002-3c2b-4d8e-9a10-48414c4f0000");   // notify: JPEG frames
 static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // write: 'F' = send one frame, 'H' = one sharp frame
 static const BLEUUID TEXT_UUID ("7a1f0004-3c2b-4d8e-9a10-48414c4f0000");   // write: text to show
-static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'H' hold, 'N' + iPhone notification
+static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'H' hold, 'N' + iPhone notification, 'X' fall, 'x' fall cancelled
 
 BLECharacteristic frameChar, eventChar, ctrlChar, textChar;
 volatile bool connected = false, frameWanted = false, sharpWanted = false, textChanged = false;
@@ -55,6 +58,9 @@ bool notifOn = true;                            // show iPhone notifications (th
 volatile uint16_t connHandle = 0xFFFF;
 volatile uint32_t ancsAt = 0;                   // when to start listening for iPhone notifications
 uint32_t holdUntil = 0; bool restoreText = false;   // keep a notification on screen for a few seconds
+bool fallOn = true, fallShowing = false;        // fall detection (the app can turn it off)
+uint32_t fallUntil = 0;
+SemaphoreHandle_t i2cLock = nullptr;            // display and motion sensor share the I2C wires
 
 // ---------- camera (XIAO ESP32S3 Sense pin map) ----------
 bool startCamera() {
@@ -79,6 +85,7 @@ bool startCamera() {
 
 // ---------- display ----------
 void drawText(const String &s) {
+  if (i2cLock) xSemaphoreTake(i2cLock, portMAX_DELAY);
   oled.clearBuffer();
   oled.setFont(FONT);
   int row = 0, col = 0;
@@ -101,6 +108,7 @@ void drawText(const String &s) {
     }
   }
   oled.sendBuffer();
+  if (i2cLock) xSemaphoreGive(i2cLock);
 }
 
 // ---------- Bluetooth helpers ----------
@@ -167,8 +175,10 @@ void showNotification() {
 void setup() {
   Serial.begin(115200);
   pinMode(TOUCH_PIN, INPUT);
+  i2cLock = xSemaphoreCreateMutex();
   oled.begin();
   drawText("HALO\nstarting...");
+  Serial.println(motion::begin(i2cLock) ? "Fall detection on" : "No motion sensor: fall detection off");
 
   if (!startCamera()) { drawText("Camera error\nCheck PSRAM:\nOPI PSRAM"); Serial.println("Camera init failed"); }
 
@@ -201,6 +211,8 @@ void setup() {
     if (n && d[0] == 'H') { sharpWanted = true; frameWanted = true; }                // 'H': one sharp 800x600 frame
     if (n && d[0] == 'N') notifOn = true;                                             // iPhone notifications on
     if (n && d[0] == 'n') notifOn = false;                                            // ... and off
+    if (n && d[0] == 'L') fallOn = true;                                              // fall detection on
+    if (n && d[0] == 'l') fallOn = false;                                             // ... and off
   });
   textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { shownText = c.getStringValue(); textChanged = true; });
   server.start();
@@ -213,6 +225,22 @@ void setup() {
 
 void loop() {
   if (ancsAt && connected && millis() > ancsAt) { ancsAt = 0; ancs::begin(connHandle); }
+  if (motion::fall) {
+    motion::fall = false;
+    if (fallOn) {
+      drawText("FALL?\nTap the pad\nif you're OK");
+      fallShowing = true; fallUntil = millis() + 30000; holdUntil = fallUntil; restoreText = true;
+      if (connected) notifyByte(eventChar, 'X');                             // the phone starts its countdown
+    }
+  }
+  if (fallShowing) {
+    if (digitalRead(TOUCH_PIN) == HIGH) {                                    // "I'm OK"
+      fallShowing = false;
+      if (connected) notifyByte(eventChar, 'x');
+      drawText("OK, glad\nyou're fine"); holdUntil = millis() + 2000; restoreText = true;
+      while (digitalRead(TOUCH_PIN) == HIGH) delay(5);
+    } else if (millis() > fallUntil) fallShowing = false;
+  }
   if (ancs::pending) { ancs::pending = false; if (notifOn) showNotification(); }
   if (restoreText && millis() >= holdUntil) { restoreText = false; textChanged = true; }
   if (textChanged && millis() >= holdUntil) { textChanged = false; drawText(shownText); }

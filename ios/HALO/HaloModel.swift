@@ -14,10 +14,10 @@ struct Message: Identifiable {
 
 /// Things HALO can look for on request (voice, quick buttons or hand signs).
 enum Look {
-    case read, translate, colour, food, plant, landmark, breed, identify
+    case read, translate, colour, food, plant, landmark, breed, identify, allergens
 
     /// Text needs the sharper 800x600 frame.
-    var wantsSharp: Bool { self == .read || self == .translate }
+    var wantsSharp: Bool { self == .read || self == .translate || self == .allergens }
     var busy: String {
         switch self {
         case .read: "Reading..."
@@ -28,6 +28,7 @@ enum Look {
         case .landmark: "Which\nplace..."
         case .breed: "Which\nbreed..."
         case .identify: "Looking..."
+        case .allergens: "Checking\nlabel..."
         }
     }
 }
@@ -40,6 +41,10 @@ final class HaloModel: ObservableObject {
     let packs = ModelPacks()
     let nav = Navigator()
     let prompter = Prompter()
+    let fall = FallGuard()
+    let allergy = AllergyGuard()
+    let notes = MeetingNotes()
+    let capture = Capture()
 
     @Published private(set) var frame: UIImage?
     @Published private(set) var detections: [Detection] = []
@@ -85,10 +90,11 @@ final class HaloModel: ObservableObject {
         trafficWarnings = d.object(forKey: "traffic") as? Bool ?? true
         showNotifications = d.object(forKey: "notifications") as? Bool ?? true
         link.notificationsOn = showNotifications
-
+        link.fallDetectionOn = fall.enabled
         link.onFrame = { [weak self] img in self?.process(img) }
         link.onTap = { [weak self] in
             guard let self else { return }
+            if fall.active { fall.cancel(); showOnGlasses("OK, glad\nyou're fine", hold: 2); return }
             if prompter.running { prompter.tap() } else { ask("What am I looking at?") }
         }
         link.onHold = { [weak self] in
@@ -106,6 +112,19 @@ final class HaloModel: ObservableObject {
             guard let self else { return }
             if important || Date() > answerUntil { display = glasses; link.show(glasses) }
             if let speech { speakOut(speech) }
+        }
+        fall.onEnabledChange = { [weak self] on in self?.link.fallDetectionOn = on }
+        fall.onSpeak = { [weak self] text in self?.voice.speak(text) }       // on the phone: loud enough for people nearby
+        fall.location = { [weak self] in self?.nav.lastLocation }
+        link.onFall = { [weak self] in
+            guard let self else { return }
+            messages.append(Message(who: .system, text: "Fall detected"))
+            fall.trigger()
+        }
+        link.onFallCancel = { [weak self] in
+            guard let self else { return }
+            fall.cancel()
+            messages.append(Message(who: .system, text: "You tapped I'm OK. Fall alert cancelled."))
         }
         prompter.onShow = { [weak self] chunk, seconds in self?.showOnGlasses(chunk, hold: seconds) }
         prompter.onFinish = { [weak self] in self?.showOnGlasses("End of notes", hold: 3) }
@@ -252,6 +271,8 @@ final class HaloModel: ObservableObject {
 
     func look(_ kind: Look) {
         switch kind {
+        case .allergens where !allergy.isSet:
+            answer("Choose your allergies in Settings → Allergies first."); return
         case .plant where !packs.plantsReady:
             answer("To recognise plants, download Plants & flowers in Settings → Recognition packs."); return
         case .landmark where !packs.landmarksReady:
@@ -321,6 +342,9 @@ final class HaloModel: ObservableObject {
 
         case .identify:
             await identify(cg)
+
+        case .allergens:
+            await checkAllergens(cg)
         }
     }
 
@@ -334,6 +358,52 @@ final class HaloModel: ObservableObject {
             answer(f.sentence + " (AI estimate)", glasses: f.glasses)
         } else {
             answer(labels.isEmpty ? "I can't see any food." : "I can't tell what food that is. Try getting closer.")
+        }
+    }
+
+    /// Reads an ingredients label and looks for your allergens (translating the label to English first if needed).
+    private func checkAllergens(_ cg: CGImage) async {
+        var text = Lens.readText(cg)
+        guard text.count > 8 else { answer("I can't read an ingredients list. Hold it closer, flat and still."); return }
+        if let lang = Translator.detect(text), lang.languageCode?.identifier != "en" {
+            let (r, _) = await Translator.translate(text, brain: brain, into: Locale.Language(identifier: "en"))
+            if let r { text = r.text }
+        }
+        let res = allergy.check(text)
+        if !res.contains.isEmpty {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            let names = res.contains.map { $0.allergen }
+            let detail = res.contains.map { $0.allergen.hasPrefix($0.word) ? $0.allergen : "\($0.allergen) (\($0.word))" }
+            alert = "Contains " + Self.list(names)
+            answer("Warning: this contains \(Self.list(detail)).", glasses: "!! CONTAINS\n" + names.joined(separator: ", ").uppercased())
+        } else if !res.mayContain.isEmpty {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            answer("None of your allergens are listed, but it may contain traces of \(Self.list(res.mayContain)).",
+                   glasses: "MAY CONTAIN\n" + res.mayContain.joined(separator: ", ").uppercased())
+        } else {
+            answer("I didn't find \(allergy.summary) in the text I could read. Labels can be hard to read, so check it yourself too.",
+                   glasses: "None found\n(check the\nlabel too)")
+        }
+    }
+
+    /// "a, b and c"
+    static func list(_ items: [String]) -> String {
+        items.count < 2 ? items.joined() : items.dropLast().joined(separator: ", ") + " and " + items.last!
+    }
+
+    // MARK: - Meeting notes
+
+    func startNotes() {
+        let msg = notes.start()
+        answer(msg, glasses: notes.listening ? "* NOTES\nlistening" : nil)
+    }
+
+    func stopNotes() {
+        guard notes.listening else { answer("Meeting notes aren't running."); return }
+        showOnGlasses("Writing\nsummary...", hold: 20)
+        Task {
+            let title = await notes.stop(brain: brain)
+            answer("Meeting notes saved: \(title). They're in the Ask tab.", glasses: "Notes saved:\n\(title)")
         }
     }
 
@@ -371,6 +441,7 @@ final class HaloModel: ObservableObject {
         if has(#"\btranslat|\bin english\b|what does (this|that|it) mean"#) { return .translate }
         if has(#"^read\b|\bread (this|that|it|the)\b|what does (this|that|it|the \w+) say|what's written|what is written"#) { return .read }
         if has(#"\bcolou?rs?\b"#) { return .colour }
+        if has(#"\b(allerg\w*|safe for me|safe to eat|can i eat|ingredients?|check (the )?label)\b"#) { return .allergens }
         if has(#"\b(calorie|calories|kcal|macros?|protein|carbs?|nutrition|how healthy)\b"#) { return .food }
         if has(#"\b(breed|what (kind|type|sort) of dog|what dog)\b"#) { return .breed }
         if has(#"\b(plant|flower|tree|leaf|weed|bush)\b"#) { return .plant }
@@ -443,6 +514,9 @@ final class HaloModel: ObservableObject {
         messages.append(Message(who: .you, text: q))
         if q.lowercased().hasPrefix("repeat") { repeatLast(); return }
         let lower = q.lowercased()
+        if lower.range(of: #"\b(start|begin|take) (the )?(meeting )?notes\b"#, options: .regularExpression) != nil { startNotes(); return }
+        if lower.range(of: #"\b(stop|end|finish) (the )?(meeting )?notes\b"#, options: .regularExpression) != nil { stopNotes(); return }
+        if let kind = Capture.parse(q) { Task { answer(await capture.save(kind)) }; return }
         if lower.range(of: #"\b(stop|cancel|end|quit) (the )?(navigation|directions|route)\b"#, options: .regularExpression) != nil {
             stopDirections(); return
         }
@@ -484,6 +558,7 @@ final class HaloModel: ObservableObject {
 
     func startTalking() {
         guard !voice.micActive else { return }
+        if notes.listening { answer("The phone mic is taking meeting notes. Stop them first, or hold the glasses touch pad to talk."); return }
         listening = true
         showOnGlasses("Listening...", hold: 15)
         voice.startMic()

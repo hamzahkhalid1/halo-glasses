@@ -263,6 +263,33 @@ No extra parts. The latest firmware (both `halo_stage1` and `halo_stage1b`) can 
 - Turn it off in the HALO app's **Settings → iPhone notifications**, or stop sharing in iPhone **Settings → Bluetooth → ⓘ next to HALO → Share System Notifications**.
 - If the pairing pop-up never appears: iPhone **Settings → Bluetooth → ⓘ next to HALO → Forget This Device**, then connect again.
 - Emoji and other special characters are left out, because the display font only has plain letters.
+## 13. Add the motion sensor (fall detection)
+
+One small, cheap part: an **MPU-6050 motion sensor board ("GY-521")**, about £3 / $4. Search Amazon for "GY-521 MPU-6050".
+
+It shares the display's two data wires, so it needs no new pins:
+
+| GY-521 pin | Connect to |
+|---|---|
+| VCC | 3V3 |
+| GND | GND |
+| SDA | D4 (same wire as the display's SDA) |
+| SCL | D5 (same wire as the display's SCL) |
+| AD0, INT, XDA, XCL | leave unconnected |
+
+```
+ XIAO D4 ──┬── OLED SDA        XIAO D5 ──┬── OLED SCL
+           └── GY-521 SDA                └── GY-521 SCL
+```
+
+1. Solder the four wires. Where two wires meet one pin, twist them together first, or run a short wire from the display's pad to the sensor.
+2. Upload the latest firmware. The sketch folder has a file called `halo_motion.h`. Keep it next to the `.ino`.
+3. Open **Tools → Serial Monitor** at 115200. It should say **"Fall detection on"**. If it says "No motion sensor", check the four wires.
+4. Test: hold the glasses over a bed or sofa cushion and drop them onto it. After about 3 seconds the display shows **"FALL?"** and the phone starts its countdown. Tap the touch pad to cancel.
+
+- Taking the glasses off and dropping them on a table looks like a fall too. That's why there's a 30-second window to tap "I'm OK".
+- Fall detection keeps working in plain-glasses mode (right arm button), and it shows even when the HUD is off.
+- In the finished product, the motion sensor is a tiny chip on the main board instead of a separate board.
 ## Next: Stage 2
 
 - **Ready:** the native **iPhone app** with Apple's on-device AI, a natural voice and auto-reconnect. Setup steps: [ios/README.md](ios/README.md)

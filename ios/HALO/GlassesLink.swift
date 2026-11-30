@@ -26,6 +26,9 @@ final class GlassesLink: NSObject, ObservableObject {
     var onNotification: ((_ app: String, _ title: String, _ message: String) -> Void)?   // iPhone notification shown on the glasses
     /// Show iPhone notifications on the glasses (sent to the firmware when linked).
     var notificationsOn = true { didSet { sendNotificationSetting() } }
+    var onFall: (() -> Void)?                 // the glasses' motion sensor detected a fall
+    var onFallCancel: (() -> Void)?           // the wearer tapped "I'm OK" on the glasses
+    var fallDetectionOn = true { didSet { sendNotificationSetting() } }
 
     // Must match the firmware. Computed and nonisolated so the Bluetooth callbacks can read them.
     nonisolated static var svc:   CBUUID { CBUUID(string: "7a1f0001-3c2b-4d8e-9a10-48414c4f0000") }
@@ -148,6 +151,8 @@ final class GlassesLink: NSObject, ObservableObject {
             onHudChange?(on)
         case 75: shadeOn = true                        // 'K'
         case 107: shadeOn = false                      // 'k'
+        case 88: onFall?()                             // 'X' fall detected
+        case 120: onFallCancel?()                      // 'x' wearer is OK
         default: break
         }
     }
@@ -161,6 +166,7 @@ final class GlassesLink: NSObject, ObservableObject {
     private func sendNotificationSetting() {
         guard let p = peripheral, let c = chars[Self.ctrl.uuidString] else { return }
         p.writeValue(Data([notificationsOn ? 78 : 110]), for: c, type: .withResponse)   // 'N' / 'n'
+        p.writeValue(Data([fallDetectionOn ? 76 : 108]), for: c, type: .withResponse)   // 'L' / 'l'
     }
 
     private func handleAudio(_ v: Data) {

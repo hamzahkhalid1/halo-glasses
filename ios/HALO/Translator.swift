@@ -27,9 +27,9 @@ enum Translator {
     struct Result { let from: String; let text: String; let viaAI: Bool }
 
     /// nil when the text is already in the target language or can't be translated.
-    static func translate(_ text: String, brain: Brain) async -> (result: Result?, note: String?) {
+    static func translate(_ text: String, brain: Brain, into language: Locale.Language? = nil) async -> (result: Result?, note: String?) {
         guard let source = detect(text) else { return (nil, "I can't tell which language that is.") }
-        let to = target
+        let to = language ?? target
         if source.languageCode == to.languageCode { return (nil, "That's already in \(name(to)): \(text)") }
 
         let status = await LanguageAvailability().status(from: source, to: to)
