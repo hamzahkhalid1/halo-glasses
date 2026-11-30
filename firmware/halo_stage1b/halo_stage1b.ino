@@ -16,6 +16,10 @@
     pair of glasses. Press again to turn everything back on.
   - Left button: sun shade. Darkens / clears the liquid-crystal film in front of the lenses.
 
+  Auto sleep (needs the same motion sensor)
+  - Take the glasses off and put them down: after 45 seconds of lying completely still, the display
+    and camera switch off and the processor slows down. Pick them up and they wake in a moment.
+
   Fall detection (halo_motion.h, optional MPU-6050 on the display's wires)
   - After a fall the display asks "FALL?" and the phone counts down to calling your emergency
     contact. Tap the touch pad if you're OK.
@@ -81,7 +85,8 @@ static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // wr
 static const BLEUUID TEXT_UUID ("7a1f0004-3c2b-4d8e-9a10-48414c4f0000");   // write: text to show
 static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'D' talk start, 'U' talk end,
                                                                             //   'Z' HUD off, 'W' HUD on, 'K' shade on, 'k' shade off,
-                                                                            //   'N' + app 0x1F title 0x1F message: iPhone notification, 'X' fall, 'x' fall cancelled
+                                                                            //   'N' + app 0x1F title 0x1F message: iPhone notification, 'X' fall, 'x' fall cancelled,
+                                                                            //   'S' asleep (taken off), 'R' awake again
 static const BLEUUID AUDIO_UUID("7a1f0006-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'A' start, mu-law audio, 'E' end
 static const BLEUUID SAY_UUID  ("7a1f0007-3c2b-4d8e-9a10-48414c4f0000");   // write: text to speak
 
@@ -93,6 +98,8 @@ volatile uint16_t connHandle = 0xFFFF;
 volatile uint32_t ancsAt = 0;                   // when to start listening for iPhone notifications
 uint32_t holdUntil = 0; bool restoreText = false;   // keep a notification on screen for a few seconds
 bool fallOn = true, fallShowing = false;        // fall detection (the app can turn it off)
+bool autoSleep = true, asleep = false;          // auto sleep when the glasses are taken off
+const uint32_t SLEEP_AFTER_MS = 45000;          // completely still this long = not being worn
 uint32_t fallUntil = 0;
 SemaphoreHandle_t i2cLock = nullptr;            // display and motion sensor share the I2C wires
 volatile uint16_t mtu = 23;
@@ -254,10 +261,16 @@ void recordWhileHeld() {
 void sendState() {
   notifyByte(eventChar, hudOn ? 'W' : 'Z');
   notifyByte(eventChar, shadeOn ? 'K' : 'k');
+  notifyByte(eventChar, asleep ? 'S' : 'R');
 }
 
 void setHud(bool on) {
   if (on == hudOn) return;
+  if (asleep) {                          // pressed while asleep: camera and display are already off
+    asleep = false; setCpuFrequencyMhz(240);
+    if (connected) notifyByte(eventChar, 'R');
+    if (!on) { hudOn = false; if (connected) notifyByte(eventChar, 'Z'); return; }
+  }
   hudOn = on;
   if (on) {
     displayPower(true);
@@ -320,6 +333,29 @@ void showNotification() {
     size_t n = min((size_t)p.length(), (size_t)(mtu > 23 ? mtu - 3 : 20));
     sendNotify(eventChar, (const uint8_t *)p.c_str(), n);
   }
+}
+
+// ---------- auto sleep ----------
+void goToSleep() {
+  asleep = true;
+  frameWanted = false; sayWanted = false;
+  drawText("zz\nsleeping");
+  delay(500);
+  displayPower(false);
+  esp_camera_deinit();                    // the camera uses the most power
+  setCpuFrequencyMhz(80);                 // Bluetooth keeps running at 80 MHz
+  if (connected) notifyByte(eventChar, 'S');
+  Serial.println("Asleep: glasses taken off");
+}
+
+void wakeUp() {
+  asleep = false;
+  setCpuFrequencyMhz(240);
+  if (!startCamera()) Serial.println("Camera restart failed");
+  displayPower(true);
+  drawText(connected ? "HALO\nawake" : "HALO\nwaiting for\nphone...");
+  if (connected) notifyByte(eventChar, 'R');
+  Serial.println("Awake");
 }
 
 // ---------- fall detection ----------
@@ -385,13 +421,15 @@ void setup() {
   sayChar   = svc.createCharacteristic(SAY_UUID,   BLEProperty::Write,  BLEPermission::WriteOpen);
   ctrlChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) {
     size_t n = 0; const uint8_t *d = c.getValue(&n);
-    if (n && d[0] == 'F') { if (hudOn) frameWanted = true; else stateWanted = true; }   // HUD off: tell the phone why
-    if (n && d[0] == 'H') { if (hudOn) { sharpWanted = true; frameWanted = true; } else stateWanted = true; }   // one sharp 800x600 frame
+    if (n && d[0] == 'F') { if (hudOn && !asleep) frameWanted = true; else stateWanted = true; }   // off or asleep: tell the phone why
+    if (n && d[0] == 'H') { if (hudOn && !asleep) { sharpWanted = true; frameWanted = true; } else stateWanted = true; }   // one sharp 800x600 frame
     if (n && d[0] == 'Q') stateWanted = true;                                         // phone asks for HUD / shade state
     if (n && d[0] == 'N') notifOn = true;                                             // iPhone notifications on
     if (n && d[0] == 'n') notifOn = false;                                            // ... and off
     if (n && d[0] == 'L') fallOn = true;                                              // fall detection on
     if (n && d[0] == 'l') fallOn = false;                                             // ... and off
+    if (n && d[0] == 'A') autoSleep = true;                                           // auto sleep on
+    if (n && d[0] == 'a') autoSleep = false;                                          // ... and off
   });
   textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { shownText = c.getStringValue(); textChanged = true; });
   sayChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { if (hudOn) { sayText = c.getStringValue(); sayWanted = true; } });
@@ -409,7 +447,13 @@ void loop() {
   if (pressed(SHADE_BTN, shadeLast, shadeT)) setShade(!shadeOn);   // works in both modes
   if (stateWanted && connected) { stateWanted = false; sendState(); }
   if (ancsAt && connected && millis() > ancsAt) { ancsAt = 0; ancs::begin(connHandle); }
-  if (motion::fall) { motion::fall = false; if (fallOn) fallAlert(); }      // works in plain-glasses mode too
+  // auto sleep: still for 45 s = taken off; any movement = picked up again
+  if (motion::present) {
+    uint32_t still = motion::stillFor();
+    if (!asleep && autoSleep && hudOn && !fallShowing && still > SLEEP_AFTER_MS) goToSleep();
+    else if (asleep && (still < 300 || !autoSleep)) wakeUp();
+  }
+  if (motion::fall) { motion::fall = false; if (fallOn && !asleep) fallAlert(); }   // works in plain-glasses mode too
   if (fallShowing) {
     if (digitalRead(TOUCH_PIN) == HIGH) {                                    // "I'm OK"
       fallShowing = false;
@@ -418,6 +462,7 @@ void loop() {
       while (digitalRead(TOUCH_PIN) == HIGH) delay(5);
     } else if (millis() > fallUntil) fallShowing = false;
   }
+  if (asleep) { textChanged = false; ancs::pending = false; delay(50); return; }   // lying on the table: nothing else runs
   if (!hudOn) {                                                              // plain glasses: nothing else runs
     textChanged = false; ancs::pending = false;
     if (restoreText && millis() >= holdUntil) { restoreText = false; displayPower(false); }

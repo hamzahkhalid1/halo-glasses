@@ -382,6 +382,11 @@ TO TALK</div></div>
         <p class="foot">👍 read text &nbsp; ✌️ translate &nbsp; 👉 what's that? &nbsp; ✋ stop</p>
       </div>
       <div class="panel" style="gap:12px">
+        <div class="lab"><span>Auto sleep</span><span id="asLab">ON</span></div>
+        <div class="tog"><div>Sleep when I take them off<p class="cap">Display and camera off after 45 s lying still</p></div><button class="sw on" id="asSw"></button></div>
+        <p class="cap">Uses the motion sensor (the same one as fall detection). On your head the glasses always move a tiny bit; on a table they don't. Pick them up and they wake in a moment. The Bluetooth link stays connected.</p>
+      </div>
+      <div class="panel" style="gap:12px">
         <div class="lab"><span>Fall detection</span><span id="fdLab">ON</span></div>
         <div class="tog"><div>Detect falls<p class="cap">Needs the small motion sensor on the glasses</p></div><button class="sw on" id="fdSw"></button></div>
         <input class="field" id="fdName" placeholder="Emergency contact name" value="Mum">
@@ -449,6 +454,7 @@ TO TALK</div></div>
   <button id="demoMsg">📱 Message arrives<small>iPhone notification</small></button>
   <button id="demoCar">🚗 Car approaching<small>traffic warning</small></button>
   <button id="demoFall">🤕 Wearer falls<small>fall detection</small></button>
+  <button id="demoSleep">😴 Take glasses off<small>auto sleep</small></button>
 </div>
 <p class="note">Connect the glasses, then try the arm buttons and the hand signs (as if you held your hand in front of the glasses). On a phone, scroll down to find them.</p>
 
@@ -490,27 +496,27 @@ function setState(s){
   $("ring").classList.toggle("dim", s === "offline");
   $("ring").classList.toggle("fast", s === "searching" || s === "linking");
   live = s === "live";
-  if (!live) { hud = true; shadeOn = false; }
+  if (!live) { hud = true; shadeOn = false; asleep = false; }
   renderFeed();
   if (live && hud) bootFeed(); else if (!live) setOled("HALO\nready");
 }
 // what the glasses report: HUD on/off (right arm button) and sun shade (left arm button)
-let hud = true, shadeOn = false;
+let hud = true, shadeOn = false, asleep = false;
 function renderFeed(){
-  const on = live && hud;
+  const on = live && hud && !asleep;
   $("scene").style.display = on ? "" : "none";
   $("empty").style.display = on ? "none" : "";
-  $("empty").innerHTML = live ? "HUD off · plain glasses mode.<br>Press the right arm button to turn HALO back on." : "No feed yet.<br>Connect the glasses to see what they see.";
-  $("tag").textContent = on ? "● LIVE" : live ? "HUD OFF" : "STANDBY";
-  $("fpsLab").textContent = on ? "2.4 FPS" : live ? "OFF" : "";
+  $("empty").innerHTML = live ? (asleep ? "Asleep · glasses taken off.<br>Put them on to wake them." : "HUD off · plain glasses mode.<br>Press the right arm button to turn HALO back on.") : "No feed yet.<br>Connect the glasses to see what they see.";
+  $("tag").textContent = on ? "● LIVE" : live ? (asleep ? "ASLEEP" : "HUD OFF") : "STANDBY";
+  $("fpsLab").textContent = on ? "2.4 FPS" : live ? (asleep ? "ASLEEP" : "OFF") : "";
   $("sFps").textContent = on ? "2.4" : "0.0";
   $("sKb").textContent = on ? "14.2" : "–";
   $("sObj").textContent = on ? DETS.length : 0;
-  $("sHud").textContent = live ? (hud ? "on" : "off") : "–";
+  $("sHud").textContent = live ? (asleep ? "zz" : hud ? "on" : "off") : "–";
   $("sShade").textContent = live ? (shadeOn ? "on" : "off") : "–";
   if (live) {
-    $("coreTitle").textContent = hud ? "Glasses linked" : "Plain glasses mode";
-    $("coreSub").textContent = hud ? "Camera, display, touch, voice, speaker" : "HUD, camera and AI are off. Press the right arm button to turn them back on.";
+    $("coreTitle").textContent = asleep ? "Glasses asleep" : hud ? "Glasses linked" : "Plain glasses mode";
+    $("coreSub").textContent = asleep ? "Taken off, so the display and camera are off to save battery. Put them on to wake them." : hud ? "Camera, display, touch, voice, speaker" : "HUD, camera and AI are off. Press the right arm button to turn them back on.";
   }
   $("rBtn").classList.toggle("on", live && !hud);
   $("lBtn").classList.toggle("on", live && shadeOn);
@@ -540,7 +546,7 @@ $("connBtn").onclick = () => {
 };
 function renderDets(){
   $("boxes").innerHTML = ""; $("chips").innerHTML = "";
-  if (!live || !hud) { $("chips").innerHTML = `<span class="chip muted">${live ? "hud off" : "no feed"}</span>`; return; }
+  if (!live || !hud || asleep) { $("chips").innerHTML = `<span class="chip muted">${live ? (asleep ? "asleep" : "hud off") : "no feed"}</span>`; return; }
   DETS.forEach(d => {
     const w = watch.has(d.label), [x,y,bw,bh] = d.box;
     const b = document.createElement("div");
@@ -982,6 +988,28 @@ $("fallText").onclick = () => { $("fallHint").style.display = ""; $("fallHint").
 $("fdTest").onclick = fallStart;
 $("demoFall").onclick = fallStart;
 renderAllergies(); mnRender();
+
+// ---------- auto sleep ----------
+let autoSleepOn = true, sleepTimer = null;
+$("asSw").onclick = () => { $("asSw").classList.toggle("on"); autoSleepOn = $("asSw").classList.contains("on"); $("asLab").textContent = autoSleepOn ? "ON" : "OFF"; };
+$("demoSleep").onclick = () => {
+  const b = $("demoSleep");
+  if (!live) return;
+  if (asleep || sleepTimer) {                       // put them back on
+    clearTimeout(sleepTimer); sleepTimer = null;
+    b.firstChild.textContent = "😴 Take glasses off";
+    if (asleep) { asleep = false; renderFeed(); setOled("HALO\nawake"); }
+    return;
+  }
+  if (!autoSleepOn) { addMsg("sys", "Auto sleep is off (Settings)."); return; }
+  if (!hud) { addMsg("sys", "Already in plain-glasses mode: the display and camera are off."); return; }
+  b.firstChild.textContent = "👓 Put glasses on";
+  setOled("(lying still...\n45 s, sped up\nfor the demo)");
+  sleepTimer = setTimeout(() => {
+    sleepTimer = null; setOled("zz\nsleeping");
+    setTimeout(() => { asleep = true; renderFeed(); setOled(""); }, 600);
+  }, 2500);
+};
 
 renderPacks(); renderWatch(); renderSeen(); setState("offline");
 </script>

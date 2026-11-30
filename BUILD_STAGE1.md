@@ -263,7 +263,7 @@ No extra parts. The latest firmware (both `halo_stage1` and `halo_stage1b`) can 
 - Turn it off in the HALO app's **Settings → iPhone notifications**, or stop sharing in iPhone **Settings → Bluetooth → ⓘ next to HALO → Share System Notifications**.
 - If the pairing pop-up never appears: iPhone **Settings → Bluetooth → ⓘ next to HALO → Forget This Device**, then connect again.
 - Emoji and other special characters are left out, because the display font only has plain letters.
-## 13. Add the motion sensor (fall detection)
+## 13. Add the motion sensor (fall detection and auto sleep)
 
 One small, cheap part: an **MPU-6050 motion sensor board ("GY-521")**, about £3 / $4. Search Amazon for "GY-521 MPU-6050".
 
@@ -289,6 +289,7 @@ It shares the display's two data wires, so it needs no new pins:
 
 - Taking the glasses off and dropping them on a table looks like a fall too. That's why there's a 30-second window to tap "I'm OK".
 - Fall detection keeps working in plain-glasses mode (right arm button), and it shows even when the HUD is off.
+- **Auto sleep** uses the same sensor. Put the glasses down on a table: after 45 seconds the display shows "zz sleeping" and goes dark, and the camera turns off. Pick them up and they wake within a second. On your head they never fall asleep, because a head is never perfectly still.
 - In the finished product, the motion sensor is a tiny chip on the main board instead of a separate board.
 ## Next: Stage 2
 

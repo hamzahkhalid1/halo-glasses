@@ -6,6 +6,8 @@
     Frames are never stored: each one is sent and then freed. There is no recording feature.
   - Display: shows text the phone sends (detections, Claude's answers) on an SSD1306 OLED.
   - Touch: a TTP223 pad sends "tap" / "hold" events to the phone.
+  - Auto sleep (same motion sensor): after 45 s lying completely still (taken off), the display and
+    camera switch off and the processor slows down. Picking the glasses up wakes them.
   - Fall detection (halo_motion.h): with an optional MPU-6050 on the display's wires, a fall shows
     "FALL?" and the phone counts down to calling your emergency contact. Tap the pad if you're OK.
   - iPhone notifications (halo_ancs.h): messages, calls and other alerts show on the display
@@ -48,7 +50,7 @@ static const BLEUUID SVC_UUID  ("7a1f0001-3c2b-4d8e-9a10-48414c4f0000");
 static const BLEUUID FRAME_UUID("7a1f0002-3c2b-4d8e-9a10-48414c4f0000");   // notify: JPEG frames
 static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // write: 'F' = send one frame, 'H' = one sharp frame
 static const BLEUUID TEXT_UUID ("7a1f0004-3c2b-4d8e-9a10-48414c4f0000");   // write: text to show
-static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'H' hold, 'N' + iPhone notification, 'X' fall, 'x' fall cancelled
+static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'H' hold, 'N' + iPhone notification, 'X' fall, 'x' fall cancelled, 'S' asleep, 'R' awake
 
 BLECharacteristic frameChar, eventChar, ctrlChar, textChar;
 volatile bool connected = false, frameWanted = false, sharpWanted = false, textChanged = false;
@@ -59,6 +61,9 @@ volatile uint16_t connHandle = 0xFFFF;
 volatile uint32_t ancsAt = 0;                   // when to start listening for iPhone notifications
 uint32_t holdUntil = 0; bool restoreText = false;   // keep a notification on screen for a few seconds
 bool fallOn = true, fallShowing = false;        // fall detection (the app can turn it off)
+bool autoSleep = true, asleep = false;          // auto sleep when the glasses are taken off
+volatile bool sleepNotice = false;              // tell the phone we're asleep
+const uint32_t SLEEP_AFTER_MS = 45000;          // completely still this long = not being worn
 uint32_t fallUntil = 0;
 SemaphoreHandle_t i2cLock = nullptr;            // display and motion sensor share the I2C wires
 
@@ -108,6 +113,12 @@ void drawText(const String &s) {
     }
   }
   oled.sendBuffer();
+  if (i2cLock) xSemaphoreGive(i2cLock);
+}
+
+void displayPower(bool on) {
+  if (i2cLock) xSemaphoreTake(i2cLock, portMAX_DELAY);
+  oled.setPowerSave(on ? 0 : 1);
   if (i2cLock) xSemaphoreGive(i2cLock);
 }
 
@@ -172,6 +183,26 @@ void showNotification() {
   }
 }
 
+// ---------- auto sleep ----------
+void goToSleep() {
+  asleep = true; frameWanted = false;
+  drawText("zz\nsleeping");
+  delay(500);
+  displayPower(false);
+  esp_camera_deinit();                    // the camera uses the most power
+  setCpuFrequencyMhz(80);                 // Bluetooth keeps running at 80 MHz
+  if (connected) notifyByte(eventChar, 'S');
+}
+
+void wakeUp() {
+  asleep = false;
+  setCpuFrequencyMhz(240);
+  if (!startCamera()) Serial.println("Camera restart failed");
+  displayPower(true);
+  drawText(connected ? "HALO\nawake" : "HALO\nwaiting for\nphone...");
+  if (connected) notifyByte(eventChar, 'R');
+}
+
 void setup() {
   Serial.begin(115200);
   pinMode(TOUCH_PIN, INPUT);
@@ -207,12 +238,14 @@ void setup() {
   textChar  = svc.createCharacteristic(TEXT_UUID,  BLEProperty::Write,  BLEPermission::WriteOpen);
   ctrlChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) {
     size_t n = 0; const uint8_t *d = c.getValue(&n);
-    if (n && d[0] == 'F') frameWanted = true;
-    if (n && d[0] == 'H') { sharpWanted = true; frameWanted = true; }                // 'H': one sharp 800x600 frame
+    if (n && d[0] == 'F') { if (asleep) sleepNotice = true; else frameWanted = true; }
+    if (n && d[0] == 'H') { if (asleep) sleepNotice = true; else { sharpWanted = true; frameWanted = true; } }   // 'H': one sharp 800x600 frame
     if (n && d[0] == 'N') notifOn = true;                                             // iPhone notifications on
     if (n && d[0] == 'n') notifOn = false;                                            // ... and off
     if (n && d[0] == 'L') fallOn = true;                                              // fall detection on
     if (n && d[0] == 'l') fallOn = false;                                             // ... and off
+    if (n && d[0] == 'A') autoSleep = true;                                           // auto sleep on
+    if (n && d[0] == 'a') autoSleep = false;                                          // ... and off
   });
   textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { shownText = c.getStringValue(); textChanged = true; });
   server.start();
@@ -225,6 +258,13 @@ void setup() {
 
 void loop() {
   if (ancsAt && connected && millis() > ancsAt) { ancsAt = 0; ancs::begin(connHandle); }
+  if (motion::present) {                  // auto sleep: still for 45 s = taken off; movement = picked up
+    uint32_t still = motion::stillFor();
+    if (!asleep && autoSleep && !fallShowing && still > SLEEP_AFTER_MS) goToSleep();
+    else if (asleep && (still < 300 || !autoSleep)) wakeUp();
+  }
+  if (sleepNotice && connected) { sleepNotice = false; notifyByte(eventChar, asleep ? 'S' : 'R'); }
+  if (asleep) { textChanged = false; ancs::pending = false; motion::fall = false; delay(50); return; }
   if (motion::fall) {
     motion::fall = false;
     if (fallOn) {

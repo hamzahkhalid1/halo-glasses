@@ -15,6 +15,7 @@ final class GlassesLink: NSObject, ObservableObject {
     @Published private(set) var hasVoice = false
     @Published private(set) var hudOn = true       // right arm button: off = plain glasses
     @Published private(set) var shadeOn = false    // left arm button: sun shade
+    @Published private(set) var asleep = false     // auto sleep: the glasses were taken off and put down
 
     // Events for the app
     var onFrame: ((UIImage) -> Void)?
@@ -29,6 +30,8 @@ final class GlassesLink: NSObject, ObservableObject {
     var onFall: (() -> Void)?                 // the glasses' motion sensor detected a fall
     var onFallCancel: (() -> Void)?           // the wearer tapped "I'm OK" on the glasses
     var fallDetectionOn = true { didSet { sendNotificationSetting() } }
+    var autoSleepOn = true { didSet { sendNotificationSetting() } }
+    var onSleepChange: ((Bool) -> Void)?
 
     // Must match the firmware. Computed and nonisolated so the Bluetooth callbacks can read them.
     nonisolated static var svc:   CBUUID { CBUUID(string: "7a1f0001-3c2b-4d8e-9a10-48414c4f0000") }
@@ -70,7 +73,7 @@ final class GlassesLink: NSObject, ObservableObject {
 
     /// sharp = one 800x600 frame for reading text ('H'). Older firmware ignores it and the next frame is normal.
     func requestFrame(sharp: Bool = false) {
-        guard hudOn, let p = peripheral, let c = chars[Self.ctrl.uuidString] else { return }
+        guard hudOn, !asleep, let p = peripheral, let c = chars[Self.ctrl.uuidString] else { return }
         retryTimer?.invalidate()
         retryTimer = Timer.scheduledTimer(withTimeInterval: sharp ? 8 : 3, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.requestFrame() }          // retry if a frame got lost
@@ -151,6 +154,12 @@ final class GlassesLink: NSObject, ObservableObject {
             onHudChange?(on)
         case 75: shadeOn = true                        // 'K'
         case 107: shadeOn = false                      // 'k'
+        case 83, 82:                                   // 'S' asleep (taken off), 'R' awake
+            let sleeping = c == 83
+            guard sleeping != asleep else { return }
+            asleep = sleeping
+            if sleeping { retryTimer?.invalidate(); fps = 0; expect = 0; frameBuf = Data() } else { requestFrame() }
+            onSleepChange?(sleeping)
         case 88: onFall?()                             // 'X' fall detected
         case 120: onFallCancel?()                      // 'x' wearer is OK
         default: break
@@ -167,6 +176,7 @@ final class GlassesLink: NSObject, ObservableObject {
         guard let p = peripheral, let c = chars[Self.ctrl.uuidString] else { return }
         p.writeValue(Data([notificationsOn ? 78 : 110]), for: c, type: .withResponse)   // 'N' / 'n'
         p.writeValue(Data([fallDetectionOn ? 76 : 108]), for: c, type: .withResponse)   // 'L' / 'l'
+        p.writeValue(Data([autoSleepOn ? 65 : 97]), for: c, type: .withResponse)        // 'A' / 'a'
     }
 
     private func handleAudio(_ v: Data) {
@@ -200,7 +210,7 @@ final class GlassesLink: NSObject, ObservableObject {
         }
         hasVoice = chars[Self.audio.uuidString] != nil
         state = .live
-        hudOn = true; shadeOn = false
+        hudOn = true; shadeOn = false; asleep = false
         if let c = chars[Self.ctrl.uuidString] { p.writeValue(Data([81]), for: c, type: .withResponse) }   // 'Q': ask for button state
         sendNotificationSetting()
         show("HALO\nconnected")

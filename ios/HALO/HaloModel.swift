@@ -61,6 +61,7 @@ final class HaloModel: ObservableObject {
     @Published var trafficWarnings: Bool { didSet { UserDefaults.standard.set(trafficWarnings, forKey: "traffic") } }
     @Published var showNotifications: Bool { didSet { UserDefaults.standard.set(showNotifications, forKey: "notifications"); link.notificationsOn = showNotifications } }
     @Published private(set) var lastNotification: String?
+    @Published var autoSleep: Bool { didSet { UserDefaults.standard.set(autoSleep, forKey: "autoSleep"); link.autoSleepOn = autoSleep } }
     @Published private(set) var lastSign: HandSign?
 
     private var pendingLook: Look?
@@ -89,8 +90,10 @@ final class HaloModel: ObservableObject {
         handSigns = d.object(forKey: "handSigns") as? Bool ?? true
         trafficWarnings = d.object(forKey: "traffic") as? Bool ?? true
         showNotifications = d.object(forKey: "notifications") as? Bool ?? true
+        autoSleep = d.object(forKey: "autoSleep") as? Bool ?? true
         link.notificationsOn = showNotifications
         link.fallDetectionOn = fall.enabled
+        link.autoSleepOn = autoSleep
         link.onFrame = { [weak self] img in self?.process(img) }
         link.onTap = { [weak self] in
             guard let self else { return }
@@ -142,6 +145,16 @@ final class HaloModel: ObservableObject {
                 if q.isEmpty { self.answer("Didn't catch that.") } else { self.ask(q) }
             }
         }
+        link.onSleepChange = { [weak self] sleeping in
+            guard let self else { return }
+            if sleeping {                    // taken off: drop the last frame and what was in view
+                frame = nil; detections = []; pendingLook = nil; wantSharp = false; thinking = false
+                display = ""
+                if prompter.running { prompter.pause() }
+            } else {
+                display = "HALO\nawake"
+            }
+        }
         link.onHudChange = { [weak self] on in
             guard let self else { return }
             if on {
@@ -155,12 +168,12 @@ final class HaloModel: ObservableObject {
         Task { await voice.authorize() }
     }
 
-    var connected: Bool { link.state == .live && link.hudOn }
+    var connected: Bool { link.state == .live && link.hudOn && !link.asleep }
 
     // MARK: - Vision
 
     private func process(_ img: UIImage) {
-        guard link.hudOn else { return }
+        guard link.hudOn, !link.asleep else { return }
         frame = img
         if let cg = img.cgImage {
             var dets = SceneReader.analyze(cg)

@@ -187,16 +187,17 @@ struct LiveView: View {
                 Stat(value: String(format: "%.1f", link.fps), label: "fps")
                 Stat(value: link.frameKB > 0 ? String(format: "%.1f", link.frameKB) : "–", label: "kb")
                 Stat(value: "\(model.detections.count)", label: "objects")
-                Stat(value: link.state == .live ? (link.hudOn ? "on" : "off") : "–", label: "hud")
+                Stat(value: link.state == .live ? (link.asleep ? "zz" : link.hudOn ? "on" : "off") : "–", label: "hud")
                 Stat(value: link.state == .live ? (link.shadeOn ? "on" : "off") : "–", label: "shade")
             }
         }.panel()
     }
     var title: String {
-        switch link.state { case .live: link.hudOn ? "Glasses linked" : "Plain glasses mode"; case .linking: "Linking..."; case .searching: "Searching for HALO..."; case .bluetoothOff: "Bluetooth is off"; case .offline: "Glasses offline" }
+        switch link.state { case .live: link.asleep ? "Glasses asleep" : link.hudOn ? "Glasses linked" : "Plain glasses mode"; case .linking: "Linking..."; case .searching: "Searching for HALO..."; case .bluetoothOff: "Bluetooth is off"; case .offline: "Glasses offline" }
     }
     var subtitle: String {
         switch link.state {
+        case .live where link.asleep: "Taken off, so the display and camera are off to save battery. Put them on to wake them."
         case .live where !link.hudOn: "HUD, camera and AI are off. Press the right arm button to turn them back on."
         case .live: link.hasVoice ? "Camera, display, touch, voice, speaker" : "Camera, display, touch"
         case .bluetoothOff: "Turn on Bluetooth in Control Center."
@@ -207,8 +208,8 @@ struct LiveView: View {
 
     var visionPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label2(text: "Vision feed", trailing: link.state == .live ? (link.hudOn ? String(format: "%.1f fps", link.fps) : "off") : "")
-            VisionFeed(frame: model.frame, detections: model.detections, watch: model.watch, live: link.state == .live && link.hudOn)
+            Label2(text: "Vision feed", trailing: link.state == .live ? (link.asleep ? "asleep" : link.hudOn ? String(format: "%.1f fps", link.fps) : "off") : "")
+            VisionFeed(frame: model.frame, detections: model.detections, watch: model.watch, live: link.state == .live && link.hudOn && !link.asleep)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     if model.detections.isEmpty {
@@ -554,6 +555,15 @@ struct SettingsView: View {
                             VStack(alignment: .leading) { Text("Control HALO with hand signs"); Text("Hold your hand in front of the glasses for a moment").font(.caption).foregroundStyle(Color.mute) }
                         }
                         Text("👍 read text   ✌️ translate   👉 what's that?   ✋ stop").font(.footnote)
+                    }.panel()
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label2(text: "Auto sleep", trailing: model.autoSleep ? "on" : "off")
+                        Toggle(isOn: $model.autoSleep) {
+                            VStack(alignment: .leading) { Text("Sleep when I take them off"); Text("Display and camera off after 45 s lying still").font(.caption).foregroundStyle(Color.mute) }
+                        }
+                        Text("Uses the motion sensor (the same one as fall detection). On your head the glasses always move a tiny bit; on a table they don't. Pick them up and they wake in a moment. The Bluetooth link stays connected.")
+                            .font(.caption).foregroundStyle(Color.mute)
                     }.panel()
 
                     FallPanel(fall: model.fall)
