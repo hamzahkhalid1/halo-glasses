@@ -116,7 +116,7 @@ struct Header: View {
     var body: some View {
         HStack {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                (Text("HAL").foregroundStyle(.white) + Text("O").foregroundStyle(Color.hud))
+                Text("\(Text("HAL").foregroundStyle(.white))\(Text("O").foregroundStyle(Color.hud))")
                     .font(.system(size: 20, weight: .light)).tracking(8)
                 Text("LINK").font(.mono(10)).tracking(3).foregroundStyle(Color.mute)
             }
@@ -769,7 +769,7 @@ struct GoView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name ?? "Place").font(.subheadline).foregroundStyle(.white)
-                            Text(item.placemark.title ?? "").font(.caption).foregroundStyle(Color.mute).lineLimit(1)
+                            Text(item.address?.shortAddress ?? item.address?.fullAddress ?? "").font(.caption).foregroundStyle(Color.mute).lineLimit(1)
                         }
                         Spacer()
                         if let d = nav.distanceTo(item) { Text(d).font(.mono(12)).foregroundStyle(Color.hud2) }

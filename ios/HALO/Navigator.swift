@@ -63,7 +63,8 @@ final class Navigator: NSObject, ObservableObject {
     }
 
     func distanceTo(_ item: MKMapItem) -> String? {
-        guard let here = lm.location, let there = item.placemark.location else { return nil }
+        guard let here = lm.location else { return nil }
+        let there = item.location
         return Self.format(here.distance(from: there))
     }
 
