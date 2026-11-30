@@ -9,8 +9,15 @@ struct Detection: Identifiable, Hashable {
     let id = UUID()
     let label: String
     let confidence: Float
+    /// Extra detail from a pack, e.g. the dog breed.
+    var detail: String? = nil
     /// Normalized box with the origin at the top-left (nil for whole-image labels).
     let box: CGRect?
+
+    init(label: String, confidence: Float, box: CGRect?, detail: String? = nil) {
+        self.label = label; self.confidence = confidence; self.box = box; self.detail = detail
+    }
+    var shown: String { detail.map { "\(label) · \($0)" } ?? label }
 }
 
 enum SceneReader {

@@ -40,12 +40,12 @@ const int TOUCH_PIN = 2;   // D1
 // ---------- Bluetooth: must match link.html ----------
 static const BLEUUID SVC_UUID  ("7a1f0001-3c2b-4d8e-9a10-48414c4f0000");
 static const BLEUUID FRAME_UUID("7a1f0002-3c2b-4d8e-9a10-48414c4f0000");   // notify: JPEG frames
-static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // write: 'F' = send one frame
+static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // write: 'F' = send one frame, 'H' = one sharp frame
 static const BLEUUID TEXT_UUID ("7a1f0004-3c2b-4d8e-9a10-48414c4f0000");   // write: text to show
 static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'H' hold
 
 BLECharacteristic frameChar, eventChar, ctrlChar, textChar;
-volatile bool connected = false, frameWanted = false, textChanged = false;
+volatile bool connected = false, frameWanted = false, sharpWanted = false, textChanged = false;
 volatile uint16_t mtu = 23;
 String shownText = "HALO\nwaiting for\nphone...";
 
@@ -59,12 +59,15 @@ bool startCamera() {
   c.pin_sccb_sda = 40; c.pin_sccb_scl = 39; c.pin_pwdn = -1; c.pin_reset = -1;
   c.xclk_freq_hz = 20000000;
   c.pixel_format = PIXFORMAT_JPEG;
-  c.frame_size = FRAMESIZE_QVGA;      // 320x240: enough for object detection, small enough for Bluetooth
+  c.frame_size = FRAMESIZE_SVGA;      // buffer sized for the 800x600 "sharp" frame used for reading text
   c.jpeg_quality = 14;                // higher number = smaller file
   c.fb_count = 1;
   c.fb_location = CAMERA_FB_IN_PSRAM;
   c.grab_mode = CAMERA_GRAB_LATEST;
-  return esp_camera_init(&c) == ESP_OK;
+  if (esp_camera_init(&c) != ESP_OK) return false;
+  sensor_t *s = esp_camera_sensor_get();
+  s->set_framesize(s, FRAMESIZE_QVGA); // live frames: 320x240, small enough for Bluetooth
+  return true;
 }
 
 // ---------- display ----------
@@ -101,9 +104,16 @@ bool sendNotify(BLECharacteristic &ch, const uint8_t *data, size_t len) {
 }
 void notifyByte(BLECharacteristic &ch, uint8_t b) { sendNotify(ch, &b, 1); }
 // ---------- send one camera frame ----------
-void sendFrame() {
+// sharp = one 800x600 frame (for reading text). Takes about a second over Bluetooth.
+void sendFrame(bool sharp) {
+  sensor_t *s = esp_camera_sensor_get();
+  if (sharp) {
+    s->set_framesize(s, FRAMESIZE_SVGA);
+    camera_fb_t *old = esp_camera_fb_get();          // drop the frame taken at the old size
+    if (old) esp_camera_fb_return(old);
+  }
   camera_fb_t *fb = esp_camera_fb_get();
-  if (!fb) return;
+  if (!fb) { if (sharp) s->set_framesize(s, FRAMESIZE_QVGA); return; }
   uint32_t len = fb->len;
   uint8_t head[5] = { 'S', (uint8_t)len, (uint8_t)(len >> 8), (uint8_t)(len >> 16), (uint8_t)(len >> 24) };
   sendNotify(frameChar, head, 5);
@@ -113,6 +123,7 @@ void sendFrame() {
     if (!sendNotify(frameChar, fb->buf + off, n)) break;
   }
   esp_camera_fb_return(fb);             // frame is freed right away, nothing is kept
+  if (sharp) s->set_framesize(s, FRAMESIZE_QVGA);
 }
 
 void setup() {
@@ -141,6 +152,7 @@ void setup() {
   ctrlChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) {
     size_t n = 0; const uint8_t *d = c.getValue(&n);
     if (n && d[0] == 'F') frameWanted = true;
+    if (n && d[0] == 'H') { sharpWanted = true; frameWanted = true; }                // 'H': one sharp 800x600 frame
   });
   textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { shownText = c.getStringValue(); textChanged = true; });
   server.start();
@@ -153,7 +165,7 @@ void setup() {
 
 void loop() {
   if (textChanged) { textChanged = false; drawText(shownText); }
-  if (connected && frameWanted) { frameWanted = false; sendFrame(); }
+  if (connected && frameWanted) { bool sharp = sharpWanted; frameWanted = false; sharpWanted = false; sendFrame(sharp); }
 
   // touch: short tap = 'T', hold for 0.8 s = 'H'
   static bool down = false; static uint32_t t0 = 0; static bool held = false;

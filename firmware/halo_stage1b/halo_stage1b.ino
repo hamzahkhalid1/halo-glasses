@@ -67,7 +67,7 @@ const int SHADE_HZ = 100;                      // AC drive: DC slowly damages li
 // ---------- Bluetooth: must match link.html ----------
 static const BLEUUID SVC_UUID  ("7a1f0001-3c2b-4d8e-9a10-48414c4f0000");
 static const BLEUUID FRAME_UUID("7a1f0002-3c2b-4d8e-9a10-48414c4f0000");   // notify: JPEG frames
-static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // write: 'F' = send one frame
+static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // write: 'F' = send one frame, 'H' = one sharp frame
 static const BLEUUID TEXT_UUID ("7a1f0004-3c2b-4d8e-9a10-48414c4f0000");   // write: text to show
 static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'D' talk start, 'U' talk end,
                                                                             //   'Z' HUD off, 'W' HUD on, 'K' shade on, 'k' shade off
@@ -75,7 +75,7 @@ static const BLEUUID AUDIO_UUID("7a1f0006-3c2b-4d8e-9a10-48414c4f0000");   // no
 static const BLEUUID SAY_UUID  ("7a1f0007-3c2b-4d8e-9a10-48414c4f0000");   // write: text to speak
 
 BLECharacteristic frameChar, eventChar, audioChar, ctrlChar, textChar, sayChar;
-volatile bool connected = false, frameWanted = false, textChanged = false, sayWanted = false, stateWanted = false;
+volatile bool connected = false, frameWanted = false, sharpWanted = false, textChanged = false, sayWanted = false, stateWanted = false;
 bool hudOn = true, shadeOn = false;
 volatile uint16_t mtu = 23;
 String shownText = "HALO\nwaiting for\nphone...", sayText;
@@ -116,12 +116,15 @@ bool startCamera() {
   c.pin_sccb_sda = 40; c.pin_sccb_scl = 39; c.pin_pwdn = -1; c.pin_reset = -1;
   c.xclk_freq_hz = 20000000;
   c.pixel_format = PIXFORMAT_JPEG;
-  c.frame_size = FRAMESIZE_QVGA;
+  c.frame_size = FRAMESIZE_SVGA;      // buffer sized for the 800x600 "sharp" frame used for reading text
   c.jpeg_quality = 14;
   c.fb_count = 1;
   c.fb_location = CAMERA_FB_IN_PSRAM;
   c.grab_mode = CAMERA_GRAB_LATEST;
-  return esp_camera_init(&c) == ESP_OK;
+  if (esp_camera_init(&c) != ESP_OK) return false;
+  sensor_t *s = esp_camera_sensor_get();
+  s->set_framesize(s, FRAMESIZE_QVGA); // live frames: 320x240, small enough for Bluetooth
+  return true;
 }
 
 // ---------- display ----------
@@ -158,9 +161,16 @@ bool sendNotify(BLECharacteristic &ch, const uint8_t *data, size_t len) {
 }
 void notifyByte(BLECharacteristic &ch, uint8_t b) { sendNotify(ch, &b, 1); }
 // ---------- send one camera frame ----------
-void sendFrame() {
+// sharp = one 800x600 frame (for reading text). Takes about a second over Bluetooth.
+void sendFrame(bool sharp) {
+  sensor_t *s = esp_camera_sensor_get();
+  if (sharp) {
+    s->set_framesize(s, FRAMESIZE_SVGA);
+    camera_fb_t *old = esp_camera_fb_get();          // drop the frame taken at the old size
+    if (old) esp_camera_fb_return(old);
+  }
   camera_fb_t *fb = esp_camera_fb_get();
-  if (!fb) return;
+  if (!fb) { if (sharp) s->set_framesize(s, FRAMESIZE_QVGA); return; }
   uint32_t len = fb->len;
   uint8_t head[5] = { 'S', (uint8_t)len, (uint8_t)(len >> 8), (uint8_t)(len >> 16), (uint8_t)(len >> 24) };
   sendNotify(frameChar, head, 5);
@@ -170,6 +180,7 @@ void sendFrame() {
     if (!sendNotify(frameChar, fb->buf + off, n)) break;
   }
   esp_camera_fb_return(fb);             // frame is freed right away, nothing is kept
+  if (sharp) s->set_framesize(s, FRAMESIZE_QVGA);
 }
 
 // ---------- voice: G.711 mu-law, 8 kHz ----------
@@ -298,6 +309,7 @@ void setup() {
   ctrlChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) {
     size_t n = 0; const uint8_t *d = c.getValue(&n);
     if (n && d[0] == 'F') { if (hudOn) frameWanted = true; else stateWanted = true; }   // HUD off: tell the phone why
+    if (n && d[0] == 'H') { if (hudOn) { sharpWanted = true; frameWanted = true; } else stateWanted = true; }   // one sharp 800x600 frame
     if (n && d[0] == 'Q') stateWanted = true;                                         // phone asks for HUD / shade state
   });
   textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { shownText = c.getStringValue(); textChanged = true; });
@@ -323,7 +335,7 @@ void loop() {
     String t = sayText;
     sam.Say(&speaker, t.c_str());        // blocks until finished speaking
   }
-  if (connected && frameWanted) { frameWanted = false; sendFrame(); }
+  if (connected && frameWanted) { bool sharp = sharpWanted; frameWanted = false; sharpWanted = false; sendFrame(sharp); }
 
   // touch: short tap = 'T', hold for 0.4 s = talk
   static bool down = false; static uint32_t t0 = 0;

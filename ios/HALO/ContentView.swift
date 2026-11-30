@@ -1,6 +1,7 @@
 // ContentView.swift — the HALO app interface.
 
 import SwiftUI
+import Translation
 
 // MARK: - Theme
 
@@ -209,7 +210,7 @@ struct LiveView: View {
                         Chip(text: link.state == .live ? "scanning..." : "no feed", muted: true)
                     }
                     ForEach(model.detections) { d in
-                        Chip(text: "\(d.label) \(Int(d.confidence * 100))%", warn: model.watch.contains { d.label.contains($0) })
+                        Chip(text: "\(d.shown) \(Int(d.confidence * 100))%", warn: model.watch.contains { d.label.contains($0) })
                     }
                 }
             }
@@ -233,6 +234,9 @@ struct LiveView: View {
                             in: RoundedRectangle(cornerRadius: 40))
                 .overlay(RoundedRectangle(cornerRadius: 40).stroke(Color.hud.opacity(0.3)))
             Text("Touch pad: tap = \"What am I looking at?\" · hold and talk = ask anything").font(.caption).foregroundStyle(Color.mute)
+            if model.handSigns {
+                Text("Hand signs: 👍 read · ✌️ translate · 👉 what's that? · ✋ stop").font(.caption).foregroundStyle(Color.mute)
+            }
         }.panel()
     }
 }
@@ -283,7 +287,7 @@ struct VisionFeed: View {
                     Brackets().stroke(color, lineWidth: 2).shadow(color: color, radius: 4)
                         .frame(width: r.width * geo.size.width, height: r.height * geo.size.height)
                         .overlay(alignment: .topLeading) {
-                            Text("\(d.label.uppercased()) \(Int(d.confidence * 100))").font(.mono(10)).foregroundStyle(color)
+                            Text("\(d.shown.uppercased()) \(Int(d.confidence * 100))").font(.mono(10)).foregroundStyle(color)
                                 .padding(.horizontal, 4).background(Color.black.opacity(0.7)).offset(y: -16)
                         }
                         .offset(x: r.minX * geo.size.width, y: r.minY * geo.size.height)
@@ -364,7 +368,9 @@ struct AskView: View {
     @ObservedObject var brain: Brain
     @State private var question = ""
     @State private var pressing = false
-    private let quick = ["What am I looking at?", "Describe the scene", "What did I see earlier?", "What time is it?", "How many people are here?", "Repeat"]
+    private let quick = ["What am I looking at?", "Read this", "Translate this", "What colour is this?", "Calories in this?",
+                         "What plant is this?", "What landmark is this?", "What dog breed is that?",
+                         "What did I see earlier?", "What time is it?", "How many people are here?", "Repeat"]
 
     var body: some View {
         ZStack {
@@ -535,6 +541,17 @@ struct SettingsView: View {
                         }
                     }.panel()
 
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label2(text: "Hand signs", trailing: model.handSigns ? "on" : "off")
+                        Toggle(isOn: $model.handSigns) {
+                            VStack(alignment: .leading) { Text("Control HALO with hand signs"); Text("Hold your hand in front of the glasses for a moment").font(.caption).foregroundStyle(Color.mute) }
+                        }
+                        Text("👍 read text   ✌️ translate   👉 what's that?   ✋ stop").font(.footnote)
+                    }.panel()
+
+                    PacksPanel(packs: model.packs)
+                    TranslationPanel()
+
                     VStack(alignment: .leading, spacing: 8) {
                         Label2(text: "Privacy")
                         Text("Camera frames are analysed on this iPhone and discarded. Nothing is recorded. Speech is turned into text on the phone when the iPhone supports it, and answers come from Apple's on-device model, so nothing leaves the phone.")
@@ -545,4 +562,116 @@ struct SettingsView: View {
             }
         }
     }
+}
+
+// MARK: - Recognition packs
+
+struct PacksPanel: View {
+    @ObservedObject var packs: ModelPacks
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label2(text: "Recognition packs", trailing: "on-device")
+            Text("Free models. Each one downloads once (use Wi-Fi and keep the app open), then runs on this iPhone with no internet. Plants and landmarks also need the Vision base, which downloads with them.")
+                .font(.caption).foregroundStyle(Color.mute)
+            ForEach(ModelPacks.all) { p in
+                PackRow(pack: p, status: packs.status[p.id] ?? .notInstalled,
+                        download: { packs.download(p) }, remove: { packs.remove(p) })
+                    .padding(10)
+                    .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.hud.opacity(0.12)))
+            }
+            Text("Text, colours, hand signs, translation and calories need no download.").font(.caption).foregroundStyle(Color.mute)
+        }.panel()
+    }
+}
+
+struct PackRow: View {
+    let pack: ModelPacks.Pack
+    let status: ModelPacks.Status
+    let download: () -> Void
+    let remove: () -> Void
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(pack.name).font(.subheadline)
+                Text(subtitle).font(.caption).foregroundStyle(failed ? Color.warn : Color.mute)
+            }
+            Spacer()
+            switch status {
+            case .ready:
+                Button("Remove", role: .destructive, action: remove).font(.caption)
+            case .downloading(let f):
+                ProgressView(value: f).frame(width: 70).tint(.hud)
+            case .installing:
+                ProgressView()
+            default:
+                HudButton(title: "Get", action: download)
+            }
+        }
+    }
+
+    var failed: Bool { if case .failed = status { true } else { false } }
+    var subtitle: String {
+        switch status {
+        case .failed(let m): m
+        case .ready: "Installed · \(pack.sizeMB) MB"
+        case .installing: "Installing..."
+        case .downloading(let f): "Downloading \(Int(f * 100))% of \(pack.sizeMB) MB"
+        case .notInstalled: [pack.detail, "\(pack.sizeMB) MB"].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+    }
+}
+
+// MARK: - Translation
+
+struct TranslationPanel: View {
+    @AppStorage("translateTo") private var translateTo = Locale.current.language.languageCode?.identifier ?? "en"
+    @State private var languages: [String] = []
+    @State private var downloadFrom = "es"
+    @State private var config: TranslationSession.Configuration?
+    @State private var note = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label2(text: "Translation", trailing: "offline")
+            Picker("Translate into", selection: $translateTo) {
+                ForEach(languages, id: \.self) { Text(name($0)).tag($0) }
+            }
+            HStack {
+                Picker("Download", selection: $downloadFrom) {
+                    ForEach(languages.filter { $0 != translateTo }, id: \.self) { Text(name($0)).tag($0) }
+                }
+                Spacer()
+                HudButton(title: "Download") {
+                    note = ""
+                    config = TranslationSession.Configuration(source: Locale.Language(identifier: downloadFrom),
+                                                              target: Locale.Language(identifier: translateTo))
+                }
+            }
+            if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Color.ok) }
+            Text("✌️ or \"Translate this\" reads the text in front of you and translates it. Download the languages you'll come across so it works offline. Languages that aren't downloaded are translated by Apple Intelligence instead.")
+                .font(.caption).foregroundStyle(Color.mute)
+        }
+        .panel()
+        .translationTask(config) { session in
+            do {
+                try await session.prepareTranslation()      // shows Apple's download sheet if needed
+                note = "\(name(downloadFrom)) is ready to use offline."
+            } catch {
+                note = "Download didn't finish."
+            }
+        }
+        .task {
+            let all = await LanguageAvailability().supportedLanguages.compactMap { $0.languageCode?.identifier }
+            var codes = Array(Set(all)).sorted { name($0) < name($1) }
+            if !codes.contains(translateTo) { codes.append(translateTo) }
+            languages = codes
+            if let first = codes.first(where: { $0 != translateTo }), !codes.contains(downloadFrom) || downloadFrom == translateTo {
+                downloadFrom = first
+            }
+        }
+    }
+
+    func name(_ code: String) -> String { Locale.current.localizedString(forLanguageCode: code) ?? code }
 }

@@ -5,6 +5,24 @@
 import Foundation
 import FoundationModels
 
+@Generable
+struct FoodGuess {
+    @Guide(description: "Whether the things seen include a food or drink")
+    var isFood: Bool
+    @Guide(description: "Short name of the food, for example 'pad thai'")
+    var food: String
+    @Guide(description: "Typical serving, for example '1 plate' or '1 slice'")
+    var serving: String
+    @Guide(description: "Calories in that serving")
+    var calories: Int
+    @Guide(description: "Grams of protein")
+    var protein: Int
+    @Guide(description: "Grams of carbohydrate")
+    var carbs: Int
+    @Guide(description: "Grams of fat")
+    var fat: Int
+}
+
 @MainActor
 final class Brain: ObservableObject {
     @Published private(set) var status = ""
@@ -43,6 +61,27 @@ final class Brain: ObservableObject {
         } catch {
             return "Sorry, I couldn't answer that."
         }
+    }
+
+    /// Rough nutrition for a food the built-in table doesn't know, from the labels the camera saw.
+    func estimateFood(_ labels: [String]) async -> Food? {
+        guard aiReady, !labels.isEmpty else { return nil }
+        let session = LanguageModelSession(instructions: "You estimate nutrition for one typical serving of a food. Use realistic average values.")
+        do {
+            let r = try await session.respond(to: "The camera sees: \(labels.joined(separator: ", ")). Which food is it, and what is its nutrition?",
+                                              generating: FoodGuess.self)
+            let g = r.content
+            guard g.isFood, g.calories > 0 else { return nil }
+            return Food(name: g.food, serving: g.serving, kcal: g.calories, protein: g.protein, carbs: g.carbs, fat: g.fat)
+        } catch { return nil }
+    }
+
+    /// Fallback translation when Apple's Translate languages aren't downloaded.
+    func translate(_ text: String, into language: String) async -> String? {
+        guard aiReady else { return nil }
+        let session = LanguageModelSession(instructions: "Translate the user's text into \(language). Reply with only the translation, nothing else.")
+        guard let r = try? await session.respond(to: text) else { return nil }
+        return r.content.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static func trim(_ t: String) -> String {

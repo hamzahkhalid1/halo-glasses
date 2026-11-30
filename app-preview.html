@@ -22,6 +22,15 @@ body{background:#1a1d21;font-family:var(--sf);color:#fff;display:flex;flex-direc
 .arms button{font:600 14px var(--sf);padding:10px 16px;border-radius:12px;background:#24292e;color:#fff;border:1px solid #3a4148;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
 .arms button small{font:500 11px var(--mono);color:#9aa}
 .arms button.on{border-color:var(--warn)}
+.signs button{font-size:22px;padding:8px 14px}
+.sysmsg{align-self:center;font:500 11px var(--mono);color:var(--mute);padding:2px 0}
+.pack{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(94,230,255,.12)}
+.pack div{flex:1;font-size:15px}
+.pack .btn{padding:6px 12px;font-size:13px}
+.pack .rm{background:none;border:0;color:#ff6b6b;font-size:12px;cursor:pointer}
+.bar{width:70px;height:4px;border-radius:2px;background:rgba(94,230,255,.15);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--hud);width:0}
+select.field{flex:1;appearance:none;-webkit-appearance:none}
 @media (max-width:430px){
   body{padding:0 0 20px;background:var(--bg)} .note:first-of-type{display:none}
   .phone{width:100vw;height:100dvh;border-radius:0;padding:0;box-shadow:none}
@@ -190,6 +199,10 @@ input.field::placeholder{color:#5d6b70}
             <rect x="0" y="40" width="80" height="140" fill="#5c5650"/><rect x="80" y="70" width="70" height="110" fill="#6e665d"/>
             <rect x="290" y="30" width="110" height="150" fill="#57524d"/><rect x="250" y="80" width="45" height="100" fill="#7a7066"/>
             <g fill="#e9d9a8" opacity=".55"><rect x="12" y="60" width="14" height="18"/><rect x="40" y="60" width="14" height="18"/><rect x="12" y="95" width="14" height="18"/><rect x="40" y="95" width="14" height="18"/><rect x="305" y="50" width="16" height="20"/><rect x="335" y="50" width="16" height="20"/><rect x="365" y="50" width="16" height="20"/><rect x="305" y="90" width="16" height="20"/><rect x="335" y="90" width="16" height="20"/><rect x="365" y="90" width="16" height="20"/></g>
+            <!-- tree -->
+            <g transform="translate(178 62)"><rect x="22" y="50" width="8" height="62" fill="#5a4330"/><circle cx="26" cy="36" r="30" fill="#4f7a3a"/><circle cx="10" cy="48" r="18" fill="#5d8a44"/><circle cx="42" cy="46" r="19" fill="#46703a"/></g>
+            <!-- sign -->
+            <g transform="translate(252 112)"><rect width="40" height="15" rx="2" fill="#1f7a4d"/><text x="20" y="11" fill="#fff" font-size="8.5" font-family="Arial" font-weight="700" text-anchor="middle">SALIDA</text></g>
             <rect y="170" width="400" height="130" fill="url(#road)"/>
             <rect y="170" width="400" height="12" fill="#8a8579"/>
             <g fill="#d8d3c4" opacity=".7"><rect x="40" y="245" width="50" height="6"/><rect x="150" y="245" width="50" height="6"/><rect x="260" y="245" width="50" height="6"/></g>
@@ -197,6 +210,8 @@ input.field::placeholder{color:#5d6b70}
             <g transform="translate(212 150)"><path d="M6 32h104v-12l-14-4-12-14h-46l-16 16-16 4z" fill="#9b2a2a"/><path d="M36 6h40l10 12h-60z" fill="#25313c"/><circle cx="28" cy="34" r="9" fill="#111"/><circle cx="88" cy="34" r="9" fill="#111"/></g>
             <!-- person -->
             <g transform="translate(128 92)"><circle cx="20" cy="10" r="10" fill="#d2a07c"/><path d="M6 24q14-6 28 0l3 48h-34z" fill="#2c4a6e"/><path d="M8 72h10l-1 46h-9zM22 72h10l1 46h-9z" fill="#262a33"/></g>
+            <!-- dog -->
+            <g transform="translate(172 196)" fill="#d9a45a"><ellipse cx="26" cy="18" rx="22" ry="10"/><circle cx="50" cy="9" r="8"/><path d="M54 6l8 3-7 4z"/><path d="M8 24h5v14H8zM16 24h5v14h-5zM34 24h5v14h-5zM42 24h5v14h-5z"/><path d="M4 14q-6-6-4-12" stroke="#d9a45a" stroke-width="3" fill="none"/><circle cx="52" cy="7" r="1.3" fill="#222"/></g>
             <!-- bicycle -->
             <g transform="translate(28 196)" fill="none" stroke="#222" stroke-width="4"><circle cx="18" cy="38" r="17"/><circle cx="82" cy="38" r="17"/><path d="M18 38l22-26h30l12 26M40 12l14 26h28M36 4h10M70 12l-4-10h10" stroke="#1e6b8a"/></g>
           </svg>
@@ -211,6 +226,7 @@ input.field::placeholder{color:#5d6b70}
         <div class="lens"><div class="oled" id="oled">HALO
 ready</div></div>
         <p class="cap">Touch pad: tap = "What am I looking at?" · hold and talk = ask anything</p>
+        <p class="cap" id="signCap">Hand signs: 👍 read · ✌️ translate · 👉 what's that? · ✋ stop</p>
       </div>
       <div class="panel">
         <div class="lab"><span>Send to display</span><span></span></div>
@@ -261,6 +277,24 @@ TO TALK</div></div>
         <div class="tog"><div>Speak answers on the glasses<p class="cap">Robot voice, volume capped for privacy</p></div><button class="sw on"></button></div>
         <div class="tog"><div>Speak answers on the phone<p class="cap">Natural voice, through the speaker or earbuds</p></div><button class="sw"></button></div>
       </div>
+      <div class="panel" style="gap:12px">
+        <div class="lab"><span>Hand signs</span><span id="signLab">ON</span></div>
+        <div class="tog"><div>Control HALO with hand signs<p class="cap">Hold your hand in front of the glasses for a moment</p></div><button class="sw on" id="signSw"></button></div>
+        <p class="foot">👍 read text &nbsp; ✌️ translate &nbsp; 👉 what's that? &nbsp; ✋ stop</p>
+      </div>
+      <div class="panel">
+        <div class="lab"><span>Recognition packs</span><span>on-device</span></div>
+        <p class="cap">Free models. Each one downloads once (use Wi-Fi and keep the app open), then runs on this iPhone with no internet. Plants and landmarks also need the Vision base, which downloads with them.</p>
+        <div id="packs" style="display:flex;flex-direction:column;gap:8px"></div>
+        <p class="cap">Text, colours, hand signs, translation and calories need no download.</p>
+      </div>
+      <div class="panel">
+        <div class="lab"><span>Translation</span><span>offline</span></div>
+        <div class="tog" style="font-size:15px"><div>Translate into</div><select class="field" style="flex:none;width:130px"><option>English</option><option>Urdu</option><option>Arabic</option><option>French</option><option>Spanish</option></select></div>
+        <div class="row"><select class="field" id="dlLang"><option>Spanish</option><option>French</option><option>German</option><option>Arabic</option><option>Japanese</option><option>Chinese</option></select><button class="btn" id="dlBtn">Download</button></div>
+        <p class="foot" id="dlNote" style="color:var(--ok)"></p>
+        <p class="cap">✌️ or "Translate this" reads the text in front of you and translates it. Download the languages you'll come across so it works offline. Languages that aren't downloaded are translated by Apple Intelligence instead.</p>
+      </div>
       <div class="panel">
         <div class="lab"><span>Privacy</span><span></span></div>
         <p class="cap">Camera frames are analysed on this iPhone and discarded. Nothing is recorded. Speech is turned into text on the phone when the iPhone supports it, and answers come from Apple's on-device model, so nothing leaves the phone.</p>
@@ -280,14 +314,21 @@ TO TALK</div></div>
   <button id="lBtn">Left arm button<small>sun shade</small></button>
   <button id="rBtn">Right arm button<small>HUD + AI off</small></button>
 </div>
-<p class="note">Connect the glasses, then press the arm buttons. On a phone, scroll down to find them.</p>
+<div class="arms signs">
+  <button data-sign="up" title="Thumbs up">👍<small>read</small></button>
+  <button data-sign="peace" title="Peace sign">✌️<small>translate</small></button>
+  <button data-sign="point" title="Pointing">👉<small>what's that?</small></button>
+  <button data-sign="palm" title="Open hand">✋<small>stop</small></button>
+</div>
+<p class="note">Connect the glasses, then try the arm buttons and the hand signs (as if you held your hand in front of the glasses). On a phone, scroll down to find them.</p>
 
 <script>
 const $ = id => document.getElementById(id);
 const DETS = [
   {label:"person", c:.92, box:[.315,.29,.12,.42]},
   {label:"car", c:.81, box:[.525,.49,.3,.17]},
-  {label:"bicycle", c:.74, box:[.065,.64,.27,.19]}
+  {label:"bicycle", c:.74, box:[.065,.64,.27,.19]},
+  {label:"dog", detail:"golden retriever", c:.88, box:[.425,.645,.16,.14]}
 ];
 const WATCHABLE = ["person","dog","cat","car","bicycle","bus","motorcycle","truck","traffic light","backpack","laptop","cup","bottle","book","keyboard","chair"];
 let watch = new Set(["person"]), state = "offline", live = false, msgs = [];
@@ -357,7 +398,7 @@ function bootFeed(){
     sc.onanimationend = () => sc.classList.remove("go");
     DETS.forEach(d => seen[d.label] = seen[d.label] || {n:1, t:Date.now()});
     renderSeen();
-    setOled(DETS.map(d => `${d.label} ${Math.round(d.c*100)}%`).join("\n"));
+    setOled(DETS.slice(0, 3).map(d =>`${d.label} ${Math.round(d.c*100)}%`).join("\n"));
     setTimeout(() => { const hit = DETS.find(d => watch.has(d.label)); if (hit && live && hud) showAlert(hit.label); }, 1700);
   }
 }
@@ -376,14 +417,15 @@ function renderDets(){
     b.className = "box" + (w ? " warn" : "");
     Object.assign(b.style, {left:x*100+"%", top:y*100+"%", width:bw*100+"%", height:bh*100+"%"});
     b.innerHTML = "<i></i><i></i><i></i><i></i><span></span>";
-    b.querySelector("span").textContent = d.label.toUpperCase() + " " + Math.round(d.c*100);
+    b.querySelector("span").textContent = shown(d).toUpperCase() + " " + Math.round(d.c*100);
     $("boxes").appendChild(b);
     const c = document.createElement("span");
-    c.className = "chip" + (w ? " warn" : ""); c.textContent = `${d.label} ${Math.round(d.c*100)}%`;
+    c.className = "chip" + (w ? " warn" : ""); c.textContent = `${shown(d)} ${Math.round(d.c*100)}%`;
     $("chips").appendChild(c);
   });
 }
 function setOled(t){ $("oled").textContent = t; }
+const shown = d => d.detail && packState.dogs === "ready" ?`${d.label} · ${d.detail}` : d.label;
 let alertTimer;
 function showAlert(label){
   $("alertText").textContent = label + " in view";
@@ -395,7 +437,44 @@ function sendNote(){ const t = $("note").value.trim(); if (t) { setOled(t); $("n
 $("noteBtn").onclick = sendNote; $("note").onkeydown = e => e.key === "Enter" && sendNote();
 
 // ask
-const QUICK = ["What am I looking at?","Describe the scene","What did I see earlier?","What time is it?","How many people are here?","Repeat"];
+const QUICK = ["What am I looking at?","Read this","Translate this","What colour is this?","Calories in this?","What plant is this?","What landmark is this?","What dog breed is that?","What did I see earlier?","What time is it?","How many people are here?","Repeat"];
+// questions that need a specific kind of look (same rules as the app)
+const LOOKS = [
+  [/\btranslat|in english|what does (this|that|it) mean/, "translate"],
+  [/^read\b|\bread (this|that|it|the)\b|what does .* say|written/, "read"],
+  [/\bcolou?rs?\b/, "colour"],
+  [/calorie|kcal|macro|protein|carb|nutrition|healthy/, "food"],
+  [/breed|what (kind|type|sort) of dog|what dog/, "breed"],
+  [/\b(plant|flower|tree|leaf|bush)\b/, "plant"],
+  [/landmark|monument|building|what place|where am i|famous/, "landmark"],
+  [/^(what.s that|what is that|identify)/, "identify"]
+];
+const PACK_NEED = {plant:["base","plants"], landmark:["base","lm_eu"], breed:["dogs"]};
+const LOOK_ANS = {
+  read: ["It says: Salida.", "SALIDA"],
+  translate: ["Spanish: Exit", "Spanish:\nEXIT"],
+  colour: ["It's mostly navy blue, with some grey.", "navy blue"],
+  food: ["Demo answer: Pizza (1 slice): about 285 kcal · protein 12 g · carbs 36 g · fat 10 g.", "PIZZA\n~285 kcal\nP12 C36 F10"],
+  plant: ["Looks like London plane (Platanus × hispanica), 81% sure.", "London plane\n81%"],
+  landmark: ["Demo answer: in front of a famous place this would say, for example, \"That looks like Big Ben, 92% sure.\"", "Big Ben\n92%"],
+  breed: ["Looks like a Golden Retriever, 88% sure.", "Golden\nRetriever\n88%"],
+  identify: ["That's a dog, probably a Golden Retriever.", "dog:\nGolden\nRetriever"]
+};
+LOOK_ANS.identifyPlain = ["I see a person, a car, a bicycle and a dog.", "person, car,\nbicycle, dog"];
+const BUSY = {read:"Reading...", translate:"Translating...", colour:"Colour...", food:"Checking\nfood...", plant:"Which\nplant...", landmark:"Which\nplace...", breed:"Which\nbreed...", identify:"Looking..."};
+function look(kind){
+  const need = (PACK_NEED[kind] || []).filter(id => packState[id] !== "ready");
+  if (need.length) {
+    const name = {plant:"Plants & flowers", landmark:"a Landmarks pack", breed:"Dog breeds"}[kind];
+    return say(`To use this, download ${name} in Settings → Recognition packs.`);
+  }
+  if (!live || !hud) return say("The glasses aren't connected. Connect them on the Live tab first.");
+  const sharp = kind === "read" || kind === "translate";
+  $("askState").textContent = sharp ? "Taking a sharp photo..." : "Looking...";
+  setOled(BUSY[kind]);
+  setTimeout(() => { $("askState").textContent = "Apple Intelligence ready · on-device"; const [a, g] = LOOK_ANS[kind === "identify" && packState.dogs !== "ready" ? "identifyPlain" : kind]; say(a, g); }, sharp ? 1300 : 700);
+}
+function say(a, glasses){ lastAnswer = a; addMsg("halo", a); setOled(glasses || a); }
 QUICK.forEach(q => { const b = document.createElement("button"); b.className = "quick"; b.textContent = q; b.onclick = () => ask(q); $("quick").appendChild(b); });
 let lastAnswer = "";
 function answerFor(q){
@@ -403,13 +482,17 @@ function answerFor(q){
   if (s.startsWith("repeat")) return lastAnswer || "Nothing to repeat yet.";
   if (s.includes("time")) return "It's " + now() + ".";
   if (!live && /looking|scene|how many|see/.test(s) && !s.includes("earlier")) return "The glasses aren't connected. Connect them on the Live tab first.";
-  if (s.includes("looking at")) return "I see a person, a car and a bicycle.";
+  if (s.includes("looking at")) return "I see a person, a car, a bicycle and a dog.";
   if (s.includes("how many people")) return "I can see 1 person.";
   if (s.includes("earlier")) { const k = Object.keys(seen); return k.length ? "Earlier you saw: " + k.join(", ") + "." : "You haven't seen anything yet this session."; }
   if (s.includes("describe")) return "You're on a city street. A person is standing on the pavement just ahead, a red car is parked on the right, and a bicycle is near the kerb on the left.";
   return null;
 }
 function addMsg(who, text){
+  if (who === "sys") {
+    const el = document.createElement("div"); el.className = "sysmsg"; el.textContent = text;
+    $("noMsg").style.display = "none"; $("msgs").prepend(el); return;
+  }
   msgs.push({who, text, t:now()});
   $("noMsg").style.display = "none";
   const el = document.createElement("div");
@@ -421,6 +504,8 @@ function addMsg(who, text){
 function ask(q){
   q = q.trim(); if (!q) return;
   addMsg("you", q);
+  const hit = !q.toLowerCase().startsWith("repeat") && LOOKS.find(([re]) => re.test(q.toLowerCase()));
+  if (hit) return look(hit[1]);
   let a = answerFor(q);
   if (a) { lastAnswer = a; addMsg("halo", a); setOled(a); return; }
   $("askState").textContent = "Thinking on-device...";
@@ -463,7 +548,55 @@ function renderSeen(){
 }
 $("clearSeen").onclick = () => { seen = {}; renderSeen(); };
 document.querySelectorAll(".sw").forEach(s => s.onclick = () => s.classList.toggle("on"));
-renderWatch(); renderSeen(); setState("offline");
+// hand signs
+let signsOn = true;
+$("signSw").onclick = () => { $("signSw").classList.toggle("on"); signsOn =$("signSw").classList.contains("on"); $("signLab").textContent = signsOn ? "ON" : "OFF"; $("signCap").style.display = signsOn ? "" : "none"; };
+const SIGNS = {up:["👍 Thumbs up: read text","read"], peace:["✌️ Peace sign: translate","translate"], point:["👉 Pointing: what's that?","identify"], palm:["✋ Open hand: stop",null]};
+document.querySelectorAll("[data-sign]").forEach(b => b.onclick = () => {
+  if (!live || !hud) return;
+  if (!signsOn) { addMsg("sys", "Hand signs are off (Settings)."); return; }
+  const [text, kind] = SIGNS[b.dataset.sign];
+  addMsg("sys", text);
+  if (kind) look(kind); else { setOled("HALO\nready"); $("askState").textContent = "Apple Intelligence ready · on-device"; }
+});
+
+// recognition packs (pretend downloads)
+const PACKS = [
+  ["dogs","Dog breeds","120 breeds, plus extra foods",25],
+  ["base","Vision base","Needed for plants and landmarks",211],
+  ["plants","Plants & flowers","16,800 species",22],
+  ["lm_eu","Landmarks: Europe","60,000 places",76],
+  ["lm_na","Landmarks: North America","",13],
+  ["lm_asia","Landmarks: Asia","",15],
+  ["lm_sa","Landmarks: South America","",3],
+  ["lm_af","Landmarks: Africa","",2],
+  ["lm_oc","Landmarks: Oceania","",2]
+];
+const packState = {};
+function renderPacks(){
+  $("packs").innerHTML = "";
+  PACKS.forEach(([id, name, detail, mb]) => {
+    const st = packState[id] || "none", row = document.createElement("div"); row.className = "pack";
+    const info = document.createElement("div"); info.textContent = name;
+    const sub = document.createElement("p"); sub.className = "cap";
+    sub.textContent = st === "ready" ? `Installed · ${mb} MB` : typeof st === "number" ? `Downloading ${st}% of ${mb} MB` : [detail, mb + " MB"].filter(Boolean).join(" · ");
+    info.appendChild(sub); row.appendChild(info);
+    if (st === "ready") { const r = document.createElement("button"); r.className = "rm"; r.textContent = "Remove"; r.onclick = () => { delete packState[id]; renderPacks(); }; row.appendChild(r); }
+    else if (typeof st === "number") { const bar = document.createElement("div"); bar.className = "bar"; bar.innerHTML = `<i style="width:${st}%"></i>`; row.appendChild(bar); }
+    else { const g = document.createElement("button"); g.className = "btn"; g.textContent = "Get"; g.onclick = () => getPack(id); row.appendChild(g); }
+    $("packs").appendChild(row);
+  });
+  renderDets();
+}
+function getPack(id){
+  if (id !== "dogs" && id !== "base" && !packState.base) getPack("base");
+  if (packState[id]) return;
+  packState[id] = 0; renderPacks();
+  const t = setInterval(() => { packState[id] = Math.min(100, packState[id] + 20); if (packState[id] >= 100) { clearInterval(t); packState[id] = "ready"; } renderPacks(); }, 250);
+}
+$("dlBtn").onclick = () => { $("dlNote").textContent = ""; setTimeout(() => $("dlNote").textContent = `${$("dlLang").value} is ready to use offline.`, 900); };
+
+renderPacks(); renderWatch(); renderSeen(); setState("offline");
 </script>
 </body>
 </html>

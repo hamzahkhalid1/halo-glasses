@@ -108,4 +108,6 @@ final class Voice: ObservableObject {
         u.voice = AVSpeechSynthesisVoice(language: "en-US")
         synth.speak(u)
     }
+
+    func stopSpeaking() { synth.stopSpeaking(at: .immediate) }
 }

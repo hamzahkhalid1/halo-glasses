@@ -7,6 +7,9 @@ A native iPhone app for the HALO glasses. It replaces the HALO Link web page and
 - **Sees with Apple's Vision framework**: people, cats and dogs get boxes; everything else gets a label.
 - **Speech to text on the phone**, using the glasses mic or the iPhone mic.
 - **Natural voice** through the iPhone or earbuds, or the robot voice on the glasses speaker.
+- **Reads text, translates it, names colours, and gives calories and macros for food**, with no download.
+- **Hand signs:** 👍 read text, ✌️ translate, 👉 "what's that?", ✋ stop.
+- **Plants, landmarks and dog breeds** with free optional recognition packs (downloaded once inside the app, then offline).
 - **Watch list alerts** with a buzz, **memory** of what you've seen, a **glasses display mirror**, and **auto-reconnect**.
 - The same futuristic HUD look as HALO Link.
 
@@ -29,7 +32,7 @@ It works with both glasses firmwares: `halo_stage1` (camera, display, touch) and
 
 1. Go to https://github.com/hamzahkhalid1/halo-glasses
 2. Click **Code → Download ZIP** and unzip it.
-3. The app files are in `ios/HALO/`. There are 7 `.swift` files.
+3. The app files are in `ios/HALO/`. There are 11 `.swift` files.
 
 ## 2. Create the Xcode project
 
@@ -44,7 +47,7 @@ It works with both glasses firmwares: `halo_stage1` (camera, display, touch) and
 ## 3. Add the HALO files
 
 1. In the left sidebar, select `ContentView.swift` and the `...App.swift` file Xcode made. Right-click → **Delete** → **Move to Trash**.
-2. Drag all 7 files from `ios/HALO/` into the yellow **HALO** folder in the sidebar.
+2. Drag all 11 files from `ios/HALO/` into the yellow **HALO** folder in the sidebar.
 3. In the dialog, choose **Copy files to destination** and tick the **HALO** target. Click Finish.
 
 ## 4. Settings
@@ -74,7 +77,24 @@ Click the blue **HALO** project at the top of the sidebar, then the **HALO** tar
 
 On the iPhone: **Settings → Apple Intelligence & Siri** → turn it on. It downloads its model in the background, which can take a while. The app's **Settings** tab shows when it's ready; tap **Check again** to refresh.
 
-## 7. Use it
+## 7. Optional: recognition packs and translation
+
+In the app's **Settings** tab:
+
+- **Recognition packs:** tap **Get** next to the ones you want. Use Wi-Fi and keep the app open while they download. They come from Hugging Face (CrossPrism, Apache-2.0) and Apple, and run fully on the iPhone afterwards.
+
+  | Pack | Size | |
+  |---|---|---|
+  | Dog breeds | 25 MB | 120 breeds, and extra foods for calories |
+  | Vision base | 211 MB | needed by plants and landmarks, downloads with them |
+  | Plants & flowers | 22 MB | 16,800 species |
+  | Landmarks (Europe, North America, Asia, South America, Africa, Oceania) | 2–76 MB each | get the regions you visit |
+
+- **Translation:** pick the language to translate into, then download the languages you expect to read. Without a download, Apple Intelligence translates instead.
+- **Calories** are typical values for one normal serving, so treat them as estimates.
+- For sharper text reading, upload the latest glasses firmware (it adds the 800x600 snapshot). Older firmware still works, just less sharp.
+
+## 8. Use it
 
 - **Live tab:** tap **Connect glasses**. The ring spins while it links, the camera feed appears, and a scan line sweeps once.
 - **Glasses touch pad:**
@@ -83,6 +103,8 @@ On the iPhone: **Settings → Apple Intelligence & Siri** → turn it on. It dow
 - **Arm buttons** (see BUILD_STAGE1.md section 11):
   - **Right:** HUD + AI off, so HALO is plain glasses. The app shows **Plain glasses mode**. Press again to turn it back on.
   - **Left:** sun shade on/off. The Live tab shows it under **Shade**.
+- **Ask about what's in front of you:** say or tap things like **Read this**, **Translate this**, **What colour is this?**, **Calories in this?**, **What plant is this?**, **What landmark is this?** or **What dog breed is that?**. Reading text uses one sharper camera frame, so hold still for a second.
+- **Hand signs** (hold your hand in front of the glasses for a moment): 👍 read text · ✌️ translate · 👉 what's that? · ✋ stop talking. Turn them off in Settings.
 - **Ask tab:** hold the glowing orb and talk with the iPhone mic, tap a quick question, or type one.
 - **Watch tab:** pick things to be alerted about, and see what you've seen this session.
 - **Settings tab:** choose where answers are spoken: the robot voice on the glasses, or a natural voice on the phone or earbuds.

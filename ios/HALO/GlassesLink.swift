@@ -62,13 +62,14 @@ final class GlassesLink: NSObject, ObservableObject {
         state = .offline
     }
 
-    func requestFrame() {
+    /// sharp = one 800x600 frame for reading text ('H'). Older firmware ignores it and the next frame is normal.
+    func requestFrame(sharp: Bool = false) {
         guard hudOn, let p = peripheral, let c = chars[Self.ctrl.uuidString] else { return }
         retryTimer?.invalidate()
-        retryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+        retryTimer = Timer.scheduledTimer(withTimeInterval: sharp ? 8 : 3, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.requestFrame() }          // retry if a frame got lost
         }
-        p.writeValue(Data([70]), for: c, type: .withResponse)    // 'F'
+        p.writeValue(Data([sharp ? 72 : 70]), for: c, type: .withResponse)    // 'H' or 'F'
     }
 
     /// Show text on the glasses display.
