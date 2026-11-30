@@ -1,0 +1,315 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1DFD7F65305CBD63D88A6826 /* Allergy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB602CAA6C2C44D05A76556 /* Allergy.swift */; };
+		3BE75D54A5F4823EC2A680ED /* Brain.swift in Sources */ = {isa = PBXBuildFile; fileRef = B65461D6C35F3942CB4164CD /* Brain.swift */; };
+		BD90A948D674FE3DE9F09421 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 681AF655E141CD4D46D858C5 /* Capture.swift */; };
+		62ADFAF7EDC910F8379C61C6 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A4C8F32E95A9FD25E99B0F8 /* ContentView.swift */; };
+		C45E32CD5ABD00BC47DD757A /* FallGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2AA27631FFC9B8B63468858 /* FallGuard.swift */; };
+		71E4BCDBD4D7B9F7BBF77B80 /* GlassesLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6867CBF31F0B0897A3538081 /* GlassesLink.swift */; };
+		B64E32F89120D1F0197F62A5 /* HALOApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 939432BE13E36DEE6A72D376 /* HALOApp.swift */; };
+		0522E1608548CC2CF29A9A4C /* HaloModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAAC0C0EA9ED91463338A0E4 /* HaloModel.swift */; };
+		0E235EF3224FB4D62B05901A /* Lens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 683DC0613C4D3562550D7F39 /* Lens.swift */; };
+		C4FB9A0DFB05230B84A93CCD /* MeetingNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A909004458C4CEBFB8EB7801 /* MeetingNotes.swift */; };
+		34E62628D9933BCBFC9F9153 /* ModelPacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = F487BED17CA805F04B18C3CF /* ModelPacks.swift */; };
+		F0E3967177EA47851B393384 /* Navigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9803A18657B775A2ECF541FB /* Navigator.swift */; };
+		B0A75279F4ECB9BA158D11B4 /* Nutrition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 161FBC02F63A0E363619F4A3 /* Nutrition.swift */; };
+		2F1B8A53CE5B04473CB5AA00 /* Prompter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89DCD9DC2C43F9B26A1914D /* Prompter.swift */; };
+		925F3C338C9475A8E2B72BFA /* SceneReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 998D71CA548405642BBDEA97 /* SceneReader.swift */; };
+		CD9B321DAA09A960C5D1D782 /* Traffic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A16E7E49921F6E5D3872A87 /* Traffic.swift */; };
+		BDD35D4AFACEC3DE9D623189 /* Translator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D6CE352D5CC5C8C3953A766 /* Translator.swift */; };
+		5A28CEF0E1493A02B9A3AE82 /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11E016B054A08F0BF74171CC /* Voice.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		D2A57DC1D883FD21FB995169 /* HALO.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HALO.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BB5944C6515D6D2B678426AB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		6DB602CAA6C2C44D05A76556 /* Allergy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Allergy.swift; sourceTree = "<group>"; };
+		B65461D6C35F3942CB4164CD /* Brain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brain.swift; sourceTree = "<group>"; };
+		681AF655E141CD4D46D858C5 /* Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Capture.swift; sourceTree = "<group>"; };
+		1A4C8F32E95A9FD25E99B0F8 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		B2AA27631FFC9B8B63468858 /* FallGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FallGuard.swift; sourceTree = "<group>"; };
+		6867CBF31F0B0897A3538081 /* GlassesLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassesLink.swift; sourceTree = "<group>"; };
+		939432BE13E36DEE6A72D376 /* HALOApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HALOApp.swift; sourceTree = "<group>"; };
+		DAAC0C0EA9ED91463338A0E4 /* HaloModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HaloModel.swift; sourceTree = "<group>"; };
+		683DC0613C4D3562550D7F39 /* Lens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lens.swift; sourceTree = "<group>"; };
+		A909004458C4CEBFB8EB7801 /* MeetingNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingNotes.swift; sourceTree = "<group>"; };
+		F487BED17CA805F04B18C3CF /* ModelPacks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPacks.swift; sourceTree = "<group>"; };
+		9803A18657B775A2ECF541FB /* Navigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Navigator.swift; sourceTree = "<group>"; };
+		161FBC02F63A0E363619F4A3 /* Nutrition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Nutrition.swift; sourceTree = "<group>"; };
+		C89DCD9DC2C43F9B26A1914D /* Prompter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Prompter.swift; sourceTree = "<group>"; };
+		998D71CA548405642BBDEA97 /* SceneReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneReader.swift; sourceTree = "<group>"; };
+		9A16E7E49921F6E5D3872A87 /* Traffic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Traffic.swift; sourceTree = "<group>"; };
+		0D6CE352D5CC5C8C3953A766 /* Translator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Translator.swift; sourceTree = "<group>"; };
+		11E016B054A08F0BF74171CC /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4F6F5CC3FCCF73F75AE9CCF4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2B731CEFC6751AAE0EC69B98 = {
+			isa = PBXGroup;
+			children = (
+				3D29C3E357614CD0474EA4E1 /* HALO */,
+				86024CAD1E83101D97359D73 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		86024CAD1E83101D97359D73 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D2A57DC1D883FD21FB995169 /* HALO.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		3D29C3E357614CD0474EA4E1 /* HALO */ = {
+			isa = PBXGroup;
+			children = (
+				6DB602CAA6C2C44D05A76556 /* Allergy.swift */,
+				B65461D6C35F3942CB4164CD /* Brain.swift */,
+				681AF655E141CD4D46D858C5 /* Capture.swift */,
+				1A4C8F32E95A9FD25E99B0F8 /* ContentView.swift */,
+				B2AA27631FFC9B8B63468858 /* FallGuard.swift */,
+				6867CBF31F0B0897A3538081 /* GlassesLink.swift */,
+				939432BE13E36DEE6A72D376 /* HALOApp.swift */,
+				DAAC0C0EA9ED91463338A0E4 /* HaloModel.swift */,
+				683DC0613C4D3562550D7F39 /* Lens.swift */,
+				A909004458C4CEBFB8EB7801 /* MeetingNotes.swift */,
+				F487BED17CA805F04B18C3CF /* ModelPacks.swift */,
+				9803A18657B775A2ECF541FB /* Navigator.swift */,
+				161FBC02F63A0E363619F4A3 /* Nutrition.swift */,
+				C89DCD9DC2C43F9B26A1914D /* Prompter.swift */,
+				998D71CA548405642BBDEA97 /* SceneReader.swift */,
+				9A16E7E49921F6E5D3872A87 /* Traffic.swift */,
+				0D6CE352D5CC5C8C3953A766 /* Translator.swift */,
+				11E016B054A08F0BF74171CC /* Voice.swift */,
+				BB5944C6515D6D2B678426AB /* Info.plist */,
+			);
+			path = HALO;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		42AEFBAE01D2DFD981F7DA7D /* HALO */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CE2BB50980DFD48FF547D497;
+			buildPhases = (
+				F2AB5FB218DA8B84623F4557 /* Sources */,
+				4F6F5CC3FCCF73F75AE9CCF4 /* Frameworks */,
+				55B558C7EF820E6E00E5993B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HALO;
+			productName = HALO;
+			productReference = D2A57DC1D883FD21FB995169 /* HALO.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					42AEFBAE01D2DFD981F7DA7D = {
+						CreatedOnToolsVersion = 26.0;
+					};
+				};
+			};
+			buildConfigurationList = 01076EBF22530E406F54B419;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 2B731CEFC6751AAE0EC69B98;
+			productRefGroup = 86024CAD1E83101D97359D73 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				42AEFBAE01D2DFD981F7DA7D /* HALO */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		55B558C7EF820E6E00E5993B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F2AB5FB218DA8B84623F4557 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1DFD7F65305CBD63D88A6826 /* Allergy.swift in Sources */,
+				3BE75D54A5F4823EC2A680ED /* Brain.swift in Sources */,
+				BD90A948D674FE3DE9F09421 /* Capture.swift in Sources */,
+				62ADFAF7EDC910F8379C61C6 /* ContentView.swift in Sources */,
+				C45E32CD5ABD00BC47DD757A /* FallGuard.swift in Sources */,
+				71E4BCDBD4D7B9F7BBF77B80 /* GlassesLink.swift in Sources */,
+				B64E32F89120D1F0197F62A5 /* HALOApp.swift in Sources */,
+				0522E1608548CC2CF29A9A4C /* HaloModel.swift in Sources */,
+				0E235EF3224FB4D62B05901A /* Lens.swift in Sources */,
+				C4FB9A0DFB05230B84A93CCD /* MeetingNotes.swift in Sources */,
+				34E62628D9933BCBFC9F9153 /* ModelPacks.swift in Sources */,
+				F0E3967177EA47851B393384 /* Navigator.swift in Sources */,
+				B0A75279F4ECB9BA158D11B4 /* Nutrition.swift in Sources */,
+				2F1B8A53CE5B04473CB5AA00 /* Prompter.swift in Sources */,
+				925F3C338C9475A8E2B72BFA /* SceneReader.swift in Sources */,
+				CD9B321DAA09A960C5D1D782 /* Traffic.swift in Sources */,
+				BDD35D4AFACEC3DE9D623189 /* Translator.swift in Sources */,
+				5A28CEF0E1493A02B9A3AE82 /* Voice.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		2D53B50AE2273FABAAF8B8FA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		D4B2141B77146EF47E948847 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		FA7C752E798F561D7D156D98 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = HALO/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = HALO;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.halo-glasses.HALO$(DEVELOPMENT_TEAM)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		22F75101C717335ACF4089A0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = HALO/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = HALO;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.halo-glasses.HALO$(DEVELOPMENT_TEAM)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		01076EBF22530E406F54B419 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2D53B50AE2273FABAAF8B8FA /* Debug */,
+				D4B2141B77146EF47E948847 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CE2BB50980DFD48FF547D497 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA7C752E798F561D7D156D98 /* Debug */,
+				22F75101C717335ACF4089A0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

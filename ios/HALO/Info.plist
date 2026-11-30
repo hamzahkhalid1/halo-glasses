@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>HALO connects to your glasses over Bluetooth.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>HALO listens while you hold the talk button.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>HALO turns your voice into text on this iPhone.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>HALO uses your location for turn-by-turn directions. It stays on this iPhone.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>HALO saves your quick notes and reminders to Reminders.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+		<string>location</string>
+	</array>
+</dict>
+</plist>
