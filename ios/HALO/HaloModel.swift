@@ -61,14 +61,24 @@ final class HaloModel: ObservableObject {
                 if q.isEmpty { self.answer("Didn't catch that.") } else { self.ask(q) }
             }
         }
+        link.onHudChange = { [weak self] on in
+            guard let self else { return }
+            if on {
+                display = "HALO\non"
+            } else {                     // plain glasses: drop the last frame and what's in view
+                frame = nil; detections = []; listening = false; thinking = false
+                display = ""
+            }
+        }
         Task { await voice.authorize() }
     }
 
-    var connected: Bool { link.state == .live }
+    var connected: Bool { link.state == .live && link.hudOn }
 
     // MARK: - Vision
 
     private func process(_ img: UIImage) {
+        guard link.hudOn else { return }
         frame = img
         if let cg = img.cgImage {
             detections = SceneReader.analyze(cg)

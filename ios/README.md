@@ -80,6 +80,9 @@ On the iPhone: **Settings → Apple Intelligence & Siri** → turn it on. It dow
 - **Glasses touch pad:**
   - **Tap:** "What am I looking at?"
   - **Hold and talk:** ask anything (Stage 1b firmware).
+- **Arm buttons** (see BUILD_STAGE1.md section 11):
+  - **Right:** HUD + AI off, so HALO is plain glasses. The app shows **Plain glasses mode**. Press again to turn it back on.
+  - **Left:** sun shade on/off. The Live tab shows it under **Shade**.
 - **Ask tab:** hold the glowing orb and talk with the iPhone mic, tap a quick question, or type one.
 - **Watch tab:** pick things to be alerted about, and see what you've seen this session.
 - **Settings tab:** choose where answers are spoken: the robot voice on the glasses, or a natural voice on the phone or earbuds.

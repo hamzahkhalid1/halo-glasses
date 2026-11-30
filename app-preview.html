@@ -18,8 +18,12 @@ body{background:#1a1d21;font-family:var(--sf);color:#fff;display:flex;flex-direc
 /* phone */
 .phone{width:390px;height:844px;border-radius:56px;background:#000;padding:12px;box-shadow:0 0 0 2px #3a3f45,0 0 0 6px #15181b,0 30px 80px rgba(0,0,0,.6);flex:none}
 .screen{position:relative;width:100%;height:100%;border-radius:44px;overflow:hidden;background:var(--bg)}
+.arms{display:flex;gap:10px}
+.arms button{font:600 14px var(--sf);padding:10px 16px;border-radius:12px;background:#24292e;color:#fff;border:1px solid #3a4148;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.arms button small{font:500 11px var(--mono);color:#9aa}
+.arms button.on{border-color:var(--warn)}
 @media (max-width:430px){
-  body{padding:0;background:var(--bg)} .note{display:none}
+  body{padding:0 0 20px;background:var(--bg)} .note:first-of-type{display:none}
   .phone{width:100vw;height:100dvh;border-radius:0;padding:0;box-shadow:none}
   .screen{border-radius:0}
 }
@@ -169,7 +173,8 @@ input.field::placeholder{color:#5d6b70}
           <div class="stat"><b id="sFps">0.0</b><small>FPS</small></div>
           <div class="stat"><b id="sKb">–</b><small>KB</small></div>
           <div class="stat"><b id="sObj">0</b><small>OBJECTS</small></div>
-          <div class="stat"><b id="sVoice">–</b><small>VOICE</small></div>
+          <div class="stat"><b id="sHud">–</b><small>HUD</small></div>
+          <div class="stat"><b id="sShade">–</b><small>SHADE</small></div>
         </div>
       </div>
       <div class="panel">
@@ -271,6 +276,11 @@ TO TALK</div></div>
   </nav>
   <div class="home"></div>
 </div></div>
+<div class="arms">
+  <button id="lBtn">Left arm button<small>sun shade</small></button>
+  <button id="rBtn">Right arm button<small>HUD + AI off</small></button>
+</div>
+<p class="note">Connect the glasses, then press the arm buttons. On a phone, scroll down to find them.</p>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -309,23 +319,47 @@ function setState(s){
   $("ring").classList.toggle("dim", s === "offline");
   $("ring").classList.toggle("fast", s === "searching" || s === "linking");
   live = s === "live";
-  $("scene").style.display = live ? "" : "none";
-  $("empty").style.display = live ? "none" : "";
-  $("tag").textContent = live ? "● LIVE" : "STANDBY";
-  $("fpsLab").textContent = live ? "2.4 FPS" : "";
-  $("sFps").textContent = live ? "2.4" : "0.0";
-  $("sKb").textContent = live ? "14.2" : "–";
-  $("sObj").textContent = live ? DETS.length : 0;
-  $("sVoice").textContent = live ? "on" : "–";
-  renderDets();
+  if (!live) { hud = true; shadeOn = false; }
+  renderFeed();
+  if (live && hud) bootFeed(); else if (!live) setOled("HALO\nready");
+}
+// what the glasses report: HUD on/off (right arm button) and sun shade (left arm button)
+let hud = true, shadeOn = false;
+function renderFeed(){
+  const on = live && hud;
+  $("scene").style.display = on ? "" : "none";
+  $("empty").style.display = on ? "none" : "";
+  $("empty").innerHTML = live ? "HUD off · plain glasses mode.<br>Press the right arm button to turn HALO back on." : "No feed yet.<br>Connect the glasses to see what they see.";
+  $("tag").textContent = on ? "● LIVE" : live ? "HUD OFF" : "STANDBY";
+  $("fpsLab").textContent = on ? "2.4 FPS" : live ? "OFF" : "";
+  $("sFps").textContent = on ? "2.4" : "0.0";
+  $("sKb").textContent = on ? "14.2" : "–";
+  $("sObj").textContent = on ? DETS.length : 0;
+  $("sHud").textContent = live ? (hud ? "on" : "off") : "–";
+  $("sShade").textContent = live ? (shadeOn ? "on" : "off") : "–";
   if (live) {
+    $("coreTitle").textContent = hud ? "Glasses linked" : "Plain glasses mode";
+    $("coreSub").textContent = hud ? "Camera, display, touch, voice, speaker" : "HUD, camera and AI are off. Press the right arm button to turn them back on.";
+  }
+  $("rBtn").classList.toggle("on", live && !hud);
+  $("lBtn").classList.toggle("on", live && shadeOn);
+  renderDets();
+}
+$("rBtn").onclick = () => {
+  if (!live) return;
+  hud = !hud; renderFeed();
+  if (hud) bootFeed(); else { setOled(""); $("alert").classList.remove("show"); }
+};
+$("lBtn").onclick = () => { if (!live) return; shadeOn = !shadeOn; renderFeed(); };
+function bootFeed(){
+  {
     const sc = $("scan"); sc.classList.remove("go"); void sc.offsetWidth; sc.classList.add("go");
     sc.onanimationend = () => sc.classList.remove("go");
     DETS.forEach(d => seen[d.label] = seen[d.label] || {n:1, t:Date.now()});
     renderSeen();
     setOled(DETS.map(d => `${d.label} ${Math.round(d.c*100)}%`).join("\n"));
-    setTimeout(() => { const hit = DETS.find(d => watch.has(d.label)); if (hit && live) showAlert(hit.label); }, 1700);
-  } else setOled("HALO\nready");
+    setTimeout(() => { const hit = DETS.find(d => watch.has(d.label)); if (hit && live && hud) showAlert(hit.label); }, 1700);
+  }
 }
 $("connBtn").onclick = () => {
   if (state !== "offline") return setState("offline");
@@ -335,7 +369,7 @@ $("connBtn").onclick = () => {
 };
 function renderDets(){
   $("boxes").innerHTML = ""; $("chips").innerHTML = "";
-  if (!live) { $("chips").innerHTML = '<span class="chip muted">no feed</span>'; return; }
+  if (!live || !hud) { $("chips").innerHTML = `<span class="chip muted">${live ? "hud off" : "no feed"}</span>`; return; }
   DETS.forEach(d => {
     const w = watch.has(d.label), [x,y,bw,bh] = d.box;
     const b = document.createElement("div");

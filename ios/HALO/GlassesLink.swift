@@ -13,6 +13,8 @@ final class GlassesLink: NSObject, ObservableObject {
     @Published private(set) var fps: Double = 0
     @Published private(set) var frameKB: Double = 0
     @Published private(set) var hasVoice = false
+    @Published private(set) var hudOn = true       // right arm button: off = plain glasses
+    @Published private(set) var shadeOn = false    // left arm button: sun shade
 
     // Events for the app
     var onFrame: ((UIImage) -> Void)?
@@ -20,6 +22,7 @@ final class GlassesLink: NSObject, ObservableObject {
     var onHold: (() -> Void)?                 // Stage 1 firmware: hold = repeat
     var onTalkStart: (() -> Void)?            // Stage 1b firmware: hold-to-talk
     var onTalkEnd: (([Float]) -> Void)?       // voice as 16 kHz samples
+    var onHudChange: ((Bool) -> Void)?
 
     // Must match the firmware. Computed and nonisolated so the Bluetooth callbacks can read them.
     nonisolated static var svc:   CBUUID { CBUUID(string: "7a1f0001-3c2b-4d8e-9a10-48414c4f0000") }
@@ -60,7 +63,7 @@ final class GlassesLink: NSObject, ObservableObject {
     }
 
     func requestFrame() {
-        guard let p = peripheral, let c = chars[Self.ctrl.uuidString] else { return }
+        guard hudOn, let p = peripheral, let c = chars[Self.ctrl.uuidString] else { return }
         retryTimer?.invalidate()
         retryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.requestFrame() }          // retry if a frame got lost
@@ -132,6 +135,14 @@ final class GlassesLink: NSObject, ObservableObject {
         case 72: onHold?()                             // 'H'
         case 68: voiceBuf = Data(); onTalkStart?()     // 'D'
         case 85: onTalkEnd?(Self.decodeVoice(voiceBuf)); voiceBuf = Data()   // 'U'
+        case 90, 87:                                   // 'Z' HUD off (plain glasses), 'W' HUD on
+            let on = c == 87
+            guard on != hudOn else { return }
+            hudOn = on
+            if on { requestFrame() } else { retryTimer?.invalidate(); fps = 0; expect = 0; frameBuf = Data() }
+            onHudChange?(on)
+        case 75: shadeOn = true                        // 'K'
+        case 107: shadeOn = false                      // 'k'
         default: break
         }
     }
@@ -167,6 +178,8 @@ final class GlassesLink: NSObject, ObservableObject {
         }
         hasVoice = chars[Self.audio.uuidString] != nil
         state = .live
+        hudOn = true; shadeOn = false
+        if let c = chars[Self.ctrl.uuidString] { p.writeValue(Data([81]), for: c, type: .withResponse) }   // 'Q': ask for button state
         show("HALO\nconnected")
         requestFrame()
     }

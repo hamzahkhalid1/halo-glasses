@@ -206,6 +206,50 @@ The XIAO ESP32S3 charges a single-cell LiPo through USB-C and switches to it whe
 | Voice model won't download | Use Wi-Fi, keep the page open until it says "Voice ready", then try again. |
 | Board resets when it speaks | The battery is low or the USB cable is weak. Charge it, or try another cable. |
 
+## 11. Add the two arm buttons and the sun shade
+
+On the finished glasses there is a small button on the top edge of each arm:
+
+- **Right button: HUD + AI off.** The display, camera and mic switch off and HALO is a normal pair of glasses. Press again to turn everything back on. The phone app shows **Plain glasses mode**.
+- **Left button: sun shade.** Darkens the lenses. Press again to clear them. It works in both modes.
+
+For the prototype you need three extra small parts:
+
+| Part | What to search for | Notes |
+|---|---|---|
+| 2× push buttons | "6x6 mm tactile push button" on Amazon | Any small 2- or 4-pin button works. |
+| Liquid-crystal light valve | "Small Liquid Crystal Light Valve" on adafruit.com, or "LC shutter glass" | Clear with no power, dark with power. It's about 3 cm wide, so in the prototype it covers one eye. The finished glasses use a dimming film laminated into both lenses. |
+
+**Wiring**
+
+| From | To |
+|---|---|
+| Right button, one leg | XIAO **D0** |
+| Right button, other leg | XIAO **GND** |
+| Left button, one leg | XIAO **D7** |
+| Left button, other leg | XIAO **GND** |
+| Light valve, wire 1 | XIAO **D8** |
+| Light valve, wire 2 | XIAO **D9** |
+
+```
+   XIAO
+   D0  ──── [right button] ──── GND
+   D7  ──── [left button]  ──── GND
+   D8  ──── light valve wire 1
+   D9  ──── light valve wire 2
+```
+
+- No resistors are needed: the board's built-in pull-ups are turned on in the code.
+- The light valve is driven with AC from D8 and D9 taking turns (100 times a second). Liquid crystal is slowly damaged by plain DC, so don't wire it to 3V3 and GND directly.
+- **Leave the microSD slot on the camera board empty.** It shares D8 and D9.
+- With 4-pin buttons, use two pins on **opposite corners**, so the button actually switches.
+
+**Test it**
+
+1. Upload `halo_stage1b` again (the buttons are built into it).
+2. Press the **left** button: the light valve goes dark. Press again: clear.
+3. Connect the phone, then press the **right** button. The OLED says "HUD off" and goes dark, and the app shows **Plain glasses mode**. Press again: "HALO on" and the camera feed comes back.
+
 ## Next: Stage 2
 
 - **Ready:** the native **iPhone app** with Apple's on-device AI, a natural voice and auto-reconnect. Setup steps: [ios/README.md](ios/README.md)

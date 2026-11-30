@@ -11,6 +11,11 @@
   - Tap:  "What am I looking at?"
   - Hold: talk (release to send)
 
+  Buttons (optional, see BUILD_STAGE1.md section 11)
+  - Right button: HUD + AI off. The display, camera and mic switch off and HALO is a plain
+    pair of glasses. Press again to turn everything back on.
+  - Left button: sun shade. Darkens / clears the liquid-crystal film in front of the lenses.
+
   Arduino IDE setup
   - Board package "esp32" by Espressif (4.x), board "XIAO_ESP32S3", Tools > PSRAM: "OPI PSRAM"
   - Libraries: "U8g2" (olikraus) and "ESP8266Audio" (Earle F. Philhower) from the Library Manager,
@@ -21,6 +26,10 @@
   - TTP223 I/O -> D1, VCC -> 3V3, GND -> GND
   - MAX98357A  BCLK -> D2, LRC -> D3, DIN -> D6, VIN -> 3V3, GND -> GND, GAIN -> VIN (6 dB, quieter than the default)
                speaker + / - -> bone-conduction transducer
+  - Right button (HUD off)  -> D0 and GND
+  - Left button (sun shade) -> D7 and GND
+  - Liquid-crystal light valve: one wire -> D8, the other -> D9 (driven with AC, no extra parts)
+    Leave the microSD slot empty: it shares D8 and D9.
 */
 
 #include <Arduino.h>
@@ -50,18 +59,24 @@ const int MIC_CLK = 42, MIC_DATA = 41;         // built-in PDM mic on the Sense 
 const float SPEAKER_VOLUME = 0.35;             // 0..1. Capped low so people nearby can't hear it
 const int MIC_GAIN = 4;
 const uint32_t MAX_TALK_MS = 8000;
+const int HUD_BTN = 1;                         // D0: right button to GND
+const int SHADE_BTN = 44;                      // D7: left button to GND
+const int SHADE_A = 7, SHADE_B = 8;            // D8, D9: liquid-crystal film
+const int SHADE_HZ = 100;                      // AC drive: DC slowly damages liquid crystal
 
 // ---------- Bluetooth: must match link.html ----------
 static const BLEUUID SVC_UUID  ("7a1f0001-3c2b-4d8e-9a10-48414c4f0000");
 static const BLEUUID FRAME_UUID("7a1f0002-3c2b-4d8e-9a10-48414c4f0000");   // notify: JPEG frames
 static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // write: 'F' = send one frame
 static const BLEUUID TEXT_UUID ("7a1f0004-3c2b-4d8e-9a10-48414c4f0000");   // write: text to show
-static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'D' talk start, 'U' talk end
+static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'D' talk start, 'U' talk end,
+                                                                            //   'Z' HUD off, 'W' HUD on, 'K' shade on, 'k' shade off
 static const BLEUUID AUDIO_UUID("7a1f0006-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'A' start, mu-law audio, 'E' end
 static const BLEUUID SAY_UUID  ("7a1f0007-3c2b-4d8e-9a10-48414c4f0000");   // write: text to speak
 
 BLECharacteristic frameChar, eventChar, audioChar, ctrlChar, textChar, sayChar;
-volatile bool connected = false, frameWanted = false, textChanged = false, sayWanted = false;
+volatile bool connected = false, frameWanted = false, textChanged = false, sayWanted = false, stateWanted = false;
+bool hudOn = true, shadeOn = false;
 volatile uint16_t mtu = 23;
 String shownText = "HALO\nwaiting for\nphone...", sayText;
 
@@ -198,9 +213,60 @@ void recordWhileHeld() {
   while (digitalRead(TOUCH_PIN) == HIGH) delay(5);  // wait for release if we hit the time limit
 }
 
+// ---------- plain-glasses mode and sun shade ----------
+void sendState() {
+  notifyByte(eventChar, hudOn ? 'W' : 'Z');
+  notifyByte(eventChar, shadeOn ? 'K' : 'k');
+}
+
+void setHud(bool on) {
+  if (on == hudOn) return;
+  hudOn = on;
+  if (on) {
+    oled.setPowerSave(0);
+    if (!startCamera()) Serial.println("Camera restart failed");
+    drawText(connected ? "HALO\non" : "HALO\nwaiting for\nphone...");
+  } else {
+    frameWanted = false; sayWanted = false;
+    drawText("HUD off");
+    delay(600);
+    oled.setPowerSave(1);                // display dark
+    esp_camera_deinit();                 // camera fully off
+  }
+  if (connected) notifyByte(eventChar, on ? 'W' : 'Z');
+}
+
+// The light valve is driven with a 100 Hz square wave on two pins in opposite phase,
+// so the film sees about +/-3.3 V AC. Both pins low = clear.
+void setShade(bool on) {
+  shadeOn = on;
+  if (on) {
+    ledcAttachChannel(SHADE_A, SHADE_HZ, 8, 2);   // channels 2/3: the camera clock uses channel 0
+    ledcAttachChannel(SHADE_B, SHADE_HZ, 8, 3);
+    ledcOutputInvert(SHADE_B, true);
+    ledcWrite(SHADE_A, 128);
+    ledcWrite(SHADE_B, 128);
+  } else {
+    ledcDetach(SHADE_A); ledcDetach(SHADE_B);
+    pinMode(SHADE_A, OUTPUT); digitalWrite(SHADE_A, LOW);
+    pinMode(SHADE_B, OUTPUT); digitalWrite(SHADE_B, LOW);
+  }
+  if (connected) notifyByte(eventChar, on ? 'K' : 'k');
+}
+
+// true once per press (button to GND, debounced)
+bool pressed(int pin, bool &last, uint32_t &t) {
+  bool down = digitalRead(pin) == LOW;
+  if (down != last && millis() - t > 30) { last = down; t = millis(); return down; }
+  return false;
+}
+
 void setup() {
   Serial.begin(115200);
   pinMode(TOUCH_PIN, INPUT);
+  pinMode(HUD_BTN, INPUT_PULLUP);
+  pinMode(SHADE_BTN, INPUT_PULLUP);
+  setShade(false);
   oled.begin();
   drawText("HALO\nstarting...");
 
@@ -231,10 +297,11 @@ void setup() {
   sayChar   = svc.createCharacteristic(SAY_UUID,   BLEProperty::Write,  BLEPermission::WriteOpen);
   ctrlChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) {
     size_t n = 0; const uint8_t *d = c.getValue(&n);
-    if (n && d[0] == 'F') frameWanted = true;
+    if (n && d[0] == 'F') { if (hudOn) frameWanted = true; else stateWanted = true; }   // HUD off: tell the phone why
+    if (n && d[0] == 'Q') stateWanted = true;                                         // phone asks for HUD / shade state
   });
   textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { shownText = c.getStringValue(); textChanged = true; });
-  sayChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { sayText = c.getStringValue(); sayWanted = true; });
+  sayChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { if (hudOn) { sayText = c.getStringValue(); sayWanted = true; } });
   server.start();
   BLEAdvertising adv = BLE.getAdvertising();
   adv.addServiceUUID(SVC_UUID);
@@ -244,6 +311,12 @@ void setup() {
 }
 
 void loop() {
+  static bool hudLast = false, shadeLast = false; static uint32_t hudT = 0, shadeT = 0;
+  if (pressed(HUD_BTN, hudLast, hudT)) setHud(!hudOn);
+  if (pressed(SHADE_BTN, shadeLast, shadeT)) setShade(!shadeOn);   // works in both modes
+  if (stateWanted && connected) { stateWanted = false; sendState(); }
+  if (!hudOn) { textChanged = false; delay(20); return; }           // plain glasses: nothing else runs
+
   if (textChanged) { textChanged = false; drawText(shownText); }
   if (sayWanted) {
     sayWanted = false;

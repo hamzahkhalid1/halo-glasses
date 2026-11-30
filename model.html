@@ -138,8 +138,8 @@ const M = {
   accent: new THREE.MeshStandardMaterial({ color:0x5fe6ff, emissive:0x5fe6ff, emissiveIntensity:1.2 }),
   lens:   new THREE.MeshPhysicalMaterial({ color:0x30363c, transparent:true, opacity:1, alphaMap:gradientAlpha(), roughness:.03, metalness:0,
             clearcoat:1, iridescence:.6, iridescenceIOR:1.4, envMapIntensity:1.6, side:THREE.DoubleSide, depthWrite:false }),
-  shade:  new THREE.MeshPhysicalMaterial({ color:0x0b0d10, transparent:true, opacity:.85, roughness:.06, metalness:.5,
-            clearcoat:1, iridescence:1, iridescenceIOR:1.6, side:THREE.DoubleSide }),
+  // electronic sun shade: a liquid-crystal dimming layer inside the lens. Opacity is animated (0 = clear).
+  shade:  new THREE.MeshBasicMaterial({ color:0x050608, transparent:true, opacity:0, side:THREE.DoubleSide, depthWrite:false }),
   waveguide: new THREE.MeshBasicMaterial({ color:0x9fefff, transparent:true, opacity:.03, side:THREE.BackSide, depthWrite:false }),   // faint, wearer side only
   // BackSide = drawn only toward the wearer (-z). From the front the lens stays blank: no light leaks out.
   hudImg: new THREE.MeshBasicMaterial({ color:0x5fe6ff, transparent:true, opacity:0, side:THREE.BackSide, depthWrite:false, blending:THREE.AdditiveBlending }),
@@ -310,10 +310,10 @@ const world = new THREE.Group(); world.visible = false; scene.add(world);
   plane.rotation.y = Math.PI;   // face back toward the wearer
   world.add(plane);
 }
-// sun shade (magnetic clip-on)
-const shadeGeo = new THREE.ShapeGeometry(lensOutline(new THREE.Shape(), 1.01, 1.01), 40);
-const shade = part([0,0,3], {}, side(mesh(shadeGeo, M.shade, LX, 0, .3), 1), side(mesh(shadeGeo, M.shade, LX, 0, .3), -1));
-shade.visible = false;
+// electronic sun shade: liquid-crystal dimming film laminated inside both lenses.
+// Clear when off; the left arm button darkens it. It sits in front of the HUD layer, so the HUD stays bright.
+const shade = part([0,0,.9], {}, side(mesh(lensGeo, M.shade, LX, 0, .006), 1), side(mesh(lensGeo, M.shade, LX, 0, .006), -1));
+let shadeOn = false;
 
 // ---------- temples: slim, built to real part sizes (1 unit = 1 cm) ----------
 // About 7 mm tall and 4.6 mm thick all the way back, so the arm looks like a plain slim arm.
@@ -348,6 +348,13 @@ part([0,0,0], {}, templeL, templeR, plateL, plateR);
 const touchMat = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:.5, metalness:0, transparent:true, opacity:.06 });
 const touch = mesh(new THREE.PlaneGeometry(2.6, .26), touchMat, -TX - .235, 1.06, armZ(3.6));
 touch.rotation.y = -Math.PI/2; root.add(touch);
+
+// two small flush buttons on the top edge of the arms, just behind the hinges
+// right arm: HUD + AI on/off (off = plain glasses) · left arm: sun shade on/off
+const btnGeo = box(.16, .08, .55, .04);
+const btnR = mesh(btnGeo, M.metal, -TX, 1.05 + .41, armZ(2.2));
+const btnL = mesh(btnGeo, M.metal,  TX, 1.05 + .41, armZ(2.2));
+root.add(btnR, btnL);
 
 // magnetic charging contacts on the inner face of the left arm, near the tip
 const charge = new THREE.Group();
@@ -431,7 +438,7 @@ const INFO = [
   { name:'Image sensor', obj:sensor, part:'Camera module on a flex cable to the power board',
     text:'Sits inside the left end piece, right behind the screw-head detail. Its flex cable runs through the hinge.' },
   { name:'Touch strip', obj:touch, always:true, part:'Capacitive touch sensor (e.g. TTP223)',
-    text:'Replaces a physical button. Tap the right temple to talk, swipe to dismiss. There is nothing to see: the sensor is under the satin coating of the arm.' },
+    text:'Tap the right temple to ask "What am I looking at?", hold it to talk. There is nothing to see: the sensor is under the satin coating of the arm.' },
   { name:'Mic pinholes', obj:micHoles.children[1], always:true, part:'2× MEMS mics, ~2.7 × 1.9 mm each',
     text:'One pinhole under each end piece, where the mics fit. Two mics help cancel wind and street noise.' },
   { name:'Battery (L)', obj:batL, part:'Long thin LiPo cell, ~3 × 5 × 51 mm, ~80 mAh',
@@ -442,8 +449,12 @@ const INFO = [
     text:'Pressed against your head, in front of each ear. Sound travels through bone to you, not through the air, so people nearby hear almost nothing. Volume is capped and adjusts to street noise, since leakage only becomes audible at high volume. In quiet places HALO can reply as text only.' },
   { name:'Gradient lenses', obj:lenses, always:true, part:'Photochromic, gradient tint, anti-glare coating',
     text:'Colored tint that deepens toward the top, matched to the frame finish. They darken further in sunlight so the HUD is easier to read outside. The tint matches the frame finish.' },
-  { name:'Sun shade', obj:shade, always:true, part:'Magnetic clip-on smoked visor',
-    text:'For bright sun. Toggle it with "Sun shade".' },
+  { name:'Sun shade', obj:shade, always:true, part:'Liquid-crystal dimming film (LC shutter / PDLC class), laminated inside both lenses',
+    text:'Built into the lenses, so there is nothing to clip on. Press the button on the left arm and the lenses darken in about a tenth of a second; press it again and they clear. The HUD layer sits behind the dimming film, so it stays bright and readable in the shade. Try it with the "Sun shade" button, or click the button on the left arm.' },
+  { name:'HUD button', obj:btnR, always:true, part:'Low-profile tactile switch, ~1.5 × 5 mm cap flush with the arm',
+    text:'On the top edge of the right arm. Press it to turn the HUD, camera, mic and AI fully off: HALO becomes a normal pair of glasses. Press it again to bring everything back. Try it with the "HUD on" button, or click the button on the right arm.' },
+  { name:'Shade button', obj:btnL, always:true, part:'Low-profile tactile switch, same as the right one',
+    text:'On the top edge of the left arm, in the same place as the HUD button, so the pair looks like a design detail. Press it to darken or clear the lenses. It works in both modes, including plain-glasses mode.' },
 ];
 const labelEls = INFO.map((it, i) => {
   const el = document.createElement('div'); el.className = 'label'; el.textContent = it.name;
@@ -473,8 +484,26 @@ $('bExplode').onclick = () => {
   if (explodeTarget && !xray) setXray(true);
 };
 // HUD on = live detection only. There is no recording feature: frames are never stored or sent.
-$('bCam').onclick = () => { camOn = !camOn; $('bCam').classList.toggle('on', camOn); };
-$('bShade').onclick = () => { shade.visible = !shade.visible; $('bShade').classList.toggle('on', shade.visible); };
+// HUD off = plain glasses (right arm button). Sun shade = left arm button.
+let pressR = 0, pressL = 0;
+function setHud(on) { camOn = on; $('bCam').classList.toggle('on', on); pressR = 1; }
+function setShade(on) { shadeOn = on; $('bShade').classList.toggle('on', on); pressL = 1; }
+$('bCam').onclick = () => setHud(!camOn);
+$('bShade').onclick = () => setShade(!shadeOn);
+// click the real buttons on the arms
+{
+  const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+  let downAt = null;
+  renderer.domElement.addEventListener('pointerdown', e => downAt = [e.clientX, e.clientY]);
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;   // ignore drags
+    ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    ray.setFromCamera(ptr, camera);
+    const hit = ray.intersectObjects([btnR, btnL, templeL, templeR], false)[0];
+    if (hit?.object === btnR) setHud(!camOn);
+    else if (hit?.object === btnL) setShade(!shadeOn);
+  });
+}
 $('bRotate').onclick = () => { controls.autoRotate = !controls.autoRotate; $('bRotate').classList.toggle('on', controls.autoRotate); };
 
 // wearer view: put the camera where your right eye sits, looking out through the lens
@@ -486,7 +515,7 @@ $('bWear').onclick = () => {
     saved3D = { pos:camera.position.clone(), target:controls.target.clone(), fov:camera.fov, rot:controls.autoRotate };
     if (explodeTarget) $('bExplode').click();
     if (xray) setXray(false);
-    hudBefore = camOn; camOn = true; $('bCam').classList.add('on');
+    hudBefore = camOn; camOn = true; $('bCam').classList.add('on');   // HUD and shade buttons stay usable in this view
     controls.enabled = false; controls.autoRotate = false;
     camera.position.copy(EYE); camera.fov = 72; camera.updateProjectionMatrix(); camera.lookAt(LOOK);
     world.visible = true; info.hidden = true;
@@ -513,6 +542,9 @@ function tick() {
   internals.forEach(g => g.visible = xray || explodeT > .02);
   M.accent.emissiveIntensity = 1 + .35 * Math.sin(t*2.2);
   M.hudImg.opacity += ((camOn ? (wearer ? .95 : .55 + .15*Math.sin(t*3)) : 0) - M.hudImg.opacity) * .1;
+  M.shade.opacity += ((shadeOn ? .72 : 0) - M.shade.opacity) * .18;
+  pressR *= .85; pressL *= .85;                       // buttons dip when pressed
+  btnR.position.y = 1.46 - .05 * pressR; btnL.position.y = 1.46 - .05 * pressL;
   if (wearer) camera.lookAt(LOOK); else controls.update();
   renderer.render(scene, camera);
 

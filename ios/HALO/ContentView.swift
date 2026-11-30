@@ -181,15 +181,17 @@ struct LiveView: View {
                 Stat(value: String(format: "%.1f", link.fps), label: "fps")
                 Stat(value: link.frameKB > 0 ? String(format: "%.1f", link.frameKB) : "–", label: "kb")
                 Stat(value: "\(model.detections.count)", label: "objects")
-                Stat(value: link.hasVoice ? "on" : "–", label: "voice")
+                Stat(value: link.state == .live ? (link.hudOn ? "on" : "off") : "–", label: "hud")
+                Stat(value: link.state == .live ? (link.shadeOn ? "on" : "off") : "–", label: "shade")
             }
         }.panel()
     }
     var title: String {
-        switch link.state { case .live: "Glasses linked"; case .linking: "Linking..."; case .searching: "Searching for HALO..."; case .bluetoothOff: "Bluetooth is off"; case .offline: "Glasses offline" }
+        switch link.state { case .live: link.hudOn ? "Glasses linked" : "Plain glasses mode"; case .linking: "Linking..."; case .searching: "Searching for HALO..."; case .bluetoothOff: "Bluetooth is off"; case .offline: "Glasses offline" }
     }
     var subtitle: String {
         switch link.state {
+        case .live where !link.hudOn: "HUD, camera and AI are off. Press the right arm button to turn them back on."
         case .live: link.hasVoice ? "Camera, display, touch, voice, speaker" : "Camera, display, touch"
         case .bluetoothOff: "Turn on Bluetooth in Control Center."
         case .searching: "Make sure the glasses are on and nearby."
@@ -199,8 +201,8 @@ struct LiveView: View {
 
     var visionPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label2(text: "Vision feed", trailing: link.state == .live ? String(format: "%.1f fps", link.fps) : "")
-            VisionFeed(frame: model.frame, detections: model.detections, watch: model.watch, live: link.state == .live)
+            Label2(text: "Vision feed", trailing: link.state == .live ? (link.hudOn ? String(format: "%.1f fps", link.fps) : "off") : "")
+            VisionFeed(frame: model.frame, detections: model.detections, watch: model.watch, live: link.state == .live && link.hudOn)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     if model.detections.isEmpty {

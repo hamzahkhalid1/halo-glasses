@@ -746,8 +746,9 @@ function tickFps() {
 // ---------- glasses over Bluetooth ----------
 let chSay = null;
 let device = null, chCtrl = null, chText = null, expect = 0, got = 0, buf = null, frameTimer = null, reqAt = 0;
+let hudOn = true, shadeOn = false, linkInfo = '';
 function requestFrame() {
-  if (!chCtrl) return;
+  if (!chCtrl || !hudOn) return;
   clearTimeout(frameTimer);
   frameTimer = setTimeout(requestFrame, 3000);            // retry if a frame gets lost
   reqAt = performance.now();
@@ -785,6 +786,22 @@ function onEvent(e) {
   if (c === 72 && lastAnswer) showAnswer(lastAnswer);   // 'H' (Stage 1 firmware)
   if (c === 68) { voiceBytes = []; answerUntil = Date.now() + 10000; shown = 'Listening...'; $('voiceState').textContent = 'Listening on the glasses...'; }   // 'D'
   if (c === 85) finishGlassesVoice();                    // 'U'
+  if (c === 90 || c === 87) {                            // 'Z' right button: HUD off (plain glasses), 'W' back on
+    const on = c === 87;
+    if (on === hudOn) return;
+    hudOn = on;
+    if (on) { requestFrame(); }
+    else { clearTimeout(frameTimer); expect = 0; $('frame').hidden = true; $('empty').hidden = false;
+      const b = $('boxes'); b.getContext('2d').clearRect(0, 0, b.width, b.height);
+      lastDets = []; renderDetChips(); $('statObj').textContent = 0; }
+    updateLinkStatus();
+  }
+  if (c === 75 || c === 107) { shadeOn = c === 75; updateLinkStatus(); }   // 'K' / 'k' left button: sun shade
+}
+function updateLinkStatus() {
+  setStatus(hudOn
+    ? `${linkInfo}${shadeOn ? ' · sun shade on' : ''}`
+    : `<b>Plain glasses mode</b> · HUD, camera and AI are off. Press the right arm button to turn them back on.${shadeOn ? ' Sun shade on.' : ''}`);
 }
 $('connect').onclick = async () => {
   if (!navigator.bluetooth) {
@@ -820,8 +837,11 @@ $('connect').onclick = async () => {
       chSay = await svc.getCharacteristic(SAY); voice = true;
     } catch { chSay = null; }
     setMode('live');
-    setStatus(`<b>${device.name || 'HALO'}</b> · camera, display, touch${voice ? ', voice, speaker' : ''}`);
+    hudOn = true; shadeOn = false;
+    linkInfo = `<b>${device.name || 'HALO'}</b> · camera, display, touch${voice ? ', voice, speaker' : ''}`;
+    updateLinkStatus();
     $('connect').disabled = true;
+    await chCtrl.writeValueWithResponse(new Uint8Array([81])).catch(() => {});   // 'Q': ask for HUD / shade state
     show('HALO\nconnected');
     requestFrame();
   } catch (e) {
