@@ -23,6 +23,9 @@ final class GlassesLink: NSObject, ObservableObject {
     var onTalkStart: (() -> Void)?            // Stage 1b firmware: hold-to-talk
     var onTalkEnd: (([Float]) -> Void)?       // voice as 16 kHz samples
     var onHudChange: ((Bool) -> Void)?
+    var onNotification: ((_ app: String, _ title: String, _ message: String) -> Void)?   // iPhone notification shown on the glasses
+    /// Show iPhone notifications on the glasses (sent to the firmware when linked).
+    var notificationsOn = true { didSet { sendNotificationSetting() } }
 
     // Must match the firmware. Computed and nonisolated so the Bluetooth callbacks can read them.
     nonisolated static var svc:   CBUUID { CBUUID(string: "7a1f0001-3c2b-4d8e-9a10-48414c4f0000") }
@@ -102,7 +105,8 @@ final class GlassesLink: NSObject, ObservableObject {
     fileprivate func handle(_ data: Data, from uuid: String) {
         switch uuid {
         case Self.frame.uuidString: handleFrameChunk(data)
-        case Self.event.uuidString: handleEvent(data.first ?? 0)
+        case Self.event.uuidString:
+            if data.count > 1, data.first == 78 { handleNotification(data.dropFirst()) } else { handleEvent(data.first ?? 0) }
         case Self.audio.uuidString: handleAudio(data)
         default: break
         }
@@ -148,6 +152,17 @@ final class GlassesLink: NSObject, ObservableObject {
         }
     }
 
+    /// 'N' + app 0x1F title 0x1F message: the glasses are showing an iPhone notification.
+    private func handleNotification(_ d: Data) {
+        let parts = String(decoding: d, as: UTF8.self).components(separatedBy: "\u{1F}")
+        onNotification?(parts[0], parts.count > 1 ? parts[1] : "", parts.count > 2 ? parts[2] : "")
+    }
+
+    private func sendNotificationSetting() {
+        guard let p = peripheral, let c = chars[Self.ctrl.uuidString] else { return }
+        p.writeValue(Data([notificationsOn ? 78 : 110]), for: c, type: .withResponse)   // 'N' / 'n'
+    }
+
     private func handleAudio(_ v: Data) {
         if v.count == 1 && v.first == 65 { voiceBuf = Data(); return }   // 'A' start
         if v.count == 1 && v.first == 69 { return }                       // 'E' end (handled on 'U')
@@ -181,6 +196,7 @@ final class GlassesLink: NSObject, ObservableObject {
         state = .live
         hudOn = true; shadeOn = false
         if let c = chars[Self.ctrl.uuidString] { p.writeValue(Data([81]), for: c, type: .withResponse) }   // 'Q': ask for button state
+        sendNotificationSetting()
         show("HALO\nconnected")
         requestFrame()
     }

@@ -6,6 +6,8 @@
     Frames are never stored: each one is sent and then freed. There is no recording feature.
   - Display: shows text the phone sends (detections, Claude's answers) on an SSD1306 OLED.
   - Touch: a TTP223 pad sends "tap" / "hold" events to the phone.
+  - iPhone notifications (halo_ancs.h): messages, calls and other alerts show on the display
+    for 6 seconds. The first time, the iPhone asks to pair and to share notifications: tap Pair and Allow.
 
   Arduino IDE setup (see BUILD_STAGE1.md for the full steps)
   - Board package: "esp32" by Espressif (4.x). Board: "XIAO_ESP32S3".
@@ -22,6 +24,7 @@
 #include <U8g2lib.h>
 #include "esp_camera.h"
 #include <BLE.h>          // the Bluetooth library built into esp32 core 4.x
+#include "halo_ancs.h"     // iPhone notifications on the display
 
 // ---------- pick your screen: comment one line out ----------
 #define SCREEN_049   // 0.49" 64x32
@@ -42,12 +45,16 @@ static const BLEUUID SVC_UUID  ("7a1f0001-3c2b-4d8e-9a10-48414c4f0000");
 static const BLEUUID FRAME_UUID("7a1f0002-3c2b-4d8e-9a10-48414c4f0000");   // notify: JPEG frames
 static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // write: 'F' = send one frame, 'H' = one sharp frame
 static const BLEUUID TEXT_UUID ("7a1f0004-3c2b-4d8e-9a10-48414c4f0000");   // write: text to show
-static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'H' hold
+static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'H' hold, 'N' + iPhone notification
 
 BLECharacteristic frameChar, eventChar, ctrlChar, textChar;
 volatile bool connected = false, frameWanted = false, sharpWanted = false, textChanged = false;
 volatile uint16_t mtu = 23;
 String shownText = "HALO\nwaiting for\nphone...";
+bool notifOn = true;                            // show iPhone notifications (the app can turn this off)
+volatile uint16_t connHandle = 0xFFFF;
+volatile uint32_t ancsAt = 0;                   // when to start listening for iPhone notifications
+uint32_t holdUntil = 0; bool restoreText = false;   // keep a notification on screen for a few seconds
 
 // ---------- camera (XIAO ESP32S3 Sense pin map) ----------
 bool startCamera() {
@@ -126,6 +133,37 @@ void sendFrame(bool sharp) {
   if (sharp) s->set_framesize(s, FRAMESIZE_QVGA);
 }
 
+// ---------- iPhone notifications ----------
+// The display font is plain ASCII: keep plain characters, turn curly quotes into straight ones, drop emoji.
+String plain(const char *s) {
+  String o;
+  for (const uint8_t *p = (const uint8_t *)s; *p; ) {
+    if (*p < 0x80) { o += (char)*p++; continue; }
+    if (p[0] == 0xE2 && p[1] == 0x80 && p[2]) {
+      uint8_t c = p[2];
+      if (c == 0x98 || c == 0x99) o += '\'';
+      else if (c == 0x9C || c == 0x9D) o += '"';
+      else if (c == 0xA6) o += "...";
+      else if (c == 0x93 || c == 0x94) o += '-';
+      p += 3; continue;
+    }
+    p++; while ((*p & 0xC0) == 0x80) p++;          // skip any other multi-byte character
+  }
+  return o;
+}
+
+void showNotification() {
+  String app = plain(ancs::app), title = plain(ancs::title), msg = plain(ancs::message);
+  String head = ancs::category == 1 ? "CALL: " + title : app + ": " + title;
+  drawText(head + "\n" + msg);
+  holdUntil = millis() + 6000; restoreText = true;  // app text waits until this has been read
+  if (connected) {                                  // tell the phone too, so its display mirror matches
+    String p = "N" + app + "\x1f" + title + "\x1f" + msg;
+    size_t n = min((size_t)p.length(), (size_t)(mtu > 23 ? mtu - 3 : 20));
+    sendNotify(eventChar, (const uint8_t *)p.c_str(), n);
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   pinMode(TOUCH_PIN, INPUT);
@@ -136,10 +174,18 @@ void setup() {
 
   BLE.begin("HALO");
   BLE.setMTU(517);
+  // pairing (once, "Just Works") is needed for iPhone notifications
+  BLESecurity sec = BLE.getSecurity();
+  sec.setIOCapability(BLEIOCapability::NoInputNoOutput);
+  sec.setAuthenticationMode(true, false, true);
+  ancs::setup();
   BLEServer server = BLE.createServer();
-  server.onConnect([](BLEServer &s, const BLEConnInfo &c) { connected = true; mtu = c.getMTU(); shownText = "HALO\nconnected"; textChanged = true; });
+  server.onConnect([](BLEServer &s, const BLEConnInfo &c) {
+    connected = true; mtu = c.getMTU(); shownText = "HALO\nconnected"; textChanged = true;
+    connHandle = c.getHandle(); ancsAt = millis() + 2500;   // let the app finish connecting first
+  });
   server.onDisconnect([](BLEServer &s, const BLEConnInfo &c, uint8_t reason) {
-    connected = false; frameWanted = false; mtu = 23;
+    connected = false; frameWanted = false; mtu = 23; ancsAt = 0;
     shownText = "HALO\nwaiting for\nphone..."; textChanged = true;
     s.startAdvertising();
   });
@@ -153,6 +199,8 @@ void setup() {
     size_t n = 0; const uint8_t *d = c.getValue(&n);
     if (n && d[0] == 'F') frameWanted = true;
     if (n && d[0] == 'H') { sharpWanted = true; frameWanted = true; }                // 'H': one sharp 800x600 frame
+    if (n && d[0] == 'N') notifOn = true;                                             // iPhone notifications on
+    if (n && d[0] == 'n') notifOn = false;                                            // ... and off
   });
   textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { shownText = c.getStringValue(); textChanged = true; });
   server.start();
@@ -164,7 +212,10 @@ void setup() {
 }
 
 void loop() {
-  if (textChanged) { textChanged = false; drawText(shownText); }
+  if (ancsAt && connected && millis() > ancsAt) { ancsAt = 0; ancs::begin(connHandle); }
+  if (ancs::pending) { ancs::pending = false; if (notifOn) showNotification(); }
+  if (restoreText && millis() >= holdUntil) { restoreText = false; textChanged = true; }
+  if (textChanged && millis() >= holdUntil) { textChanged = false; drawText(shownText); }
   if (connected && frameWanted) { bool sharp = sharpWanted; frameWanted = false; sharpWanted = false; sendFrame(sharp); }
 
   // touch: short tap = 'T', hold for 0.8 s = 'H'

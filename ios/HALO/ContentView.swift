@@ -2,6 +2,7 @@
 
 import SwiftUI
 import Translation
+import MapKit
 
 // MARK: - Theme
 
@@ -73,6 +74,8 @@ struct ContentView: View {
                 .tabItem { Label("Live", systemImage: "eye") }
             AskView(model: model, voice: model.voice, brain: model.brain)
                 .tabItem { Label("Ask", systemImage: "mic") }
+            GoView(model: model, nav: model.nav)
+                .tabItem { Label("Go", systemImage: "location.north.line") }
             WatchView(model: model)
                 .tabItem { Label("Watch", systemImage: "bell") }
             SettingsView(model: model, brain: model.brain)
@@ -90,7 +93,7 @@ struct AlertBanner: View {
         if let a = model.alert {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.warn)
-                Text("Watch: ").bold().foregroundStyle(Color.warn) + Text("\(a) in view")
+                Text(a).bold().foregroundStyle(Color.warn)
             }
             .font(.subheadline)
             .padding(.horizontal, 16).padding(.vertical, 10)
@@ -157,6 +160,7 @@ struct LiveView: View {
                             HudButton(title: "Send") { model.sendNote(note); note = "" }
                         }
                     }.panel()
+                    PrompterPanel(prompter: model.prompter)
                 }
                 .padding(14)
             }
@@ -549,6 +553,27 @@ struct SettingsView: View {
                         Text("👍 read text   ✌️ translate   👉 what's that?   ✋ stop").font(.footnote)
                     }.panel()
 
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label2(text: "Traffic warnings", trailing: model.packs.objectsReady ? (model.trafficWarnings ? "on" : "off") : "needs pack")
+                        Toggle(isOn: $model.trafficWarnings) {
+                            VStack(alignment: .leading) { Text("Warn me about cars and bikes"); Text("Buzz, flash and speak when one is coming towards you").font(.caption).foregroundStyle(Color.mute) }
+                        }
+                        Text("Needs the Traffic & objects pack below. It only sees what's in front of you, a few times a second, and it can't always tell a parked car you walk right up to from a moving one. An extra pair of eyes, not a safety device: always look yourself.")
+                            .font(.caption).foregroundStyle(Color.mute)
+                    }.panel()
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label2(text: "iPhone notifications", trailing: model.showNotifications ? "on" : "off")
+                        Toggle(isOn: $model.showNotifications) {
+                            VStack(alignment: .leading) { Text("Show notifications on the glasses"); Text("Messages, calls and alerts, for 6 seconds").font(.caption).foregroundStyle(Color.mute) }
+                        }
+                        Text("The glasses read them straight from the iPhone. The first time you connect, tap Pair and then Allow. Choose which apps can notify in iPhone Settings → Notifications. To stop sharing completely: Settings → Bluetooth → ⓘ next to HALO → Share System Notifications.")
+                            .font(.caption).foregroundStyle(Color.mute)
+                        if let n = model.lastNotification {
+                            Text("Last: " + n.replacingOccurrences(of: "\n", with: " · ")).font(.footnote).lineLimit(2)
+                        }
+                    }.panel()
+
                     PacksPanel(packs: model.packs)
                     TranslationPanel()
 
@@ -674,4 +699,162 @@ struct TranslationPanel: View {
     }
 
     func name(_ code: String) -> String { Locale.current.localizedString(forLanguageCode: code) ?? code }
+}
+
+// MARK: - Go (turn-by-turn directions)
+
+struct GoView: View {
+    @ObservedObject var model: HaloModel
+    @ObservedObject var nav: Navigator
+    @State private var query = ""
+    @State private var results: [MKMapItem] = []
+    @State private var searching = false
+    @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+
+    var body: some View {
+        ZStack {
+            Background()
+            ScrollView {
+                VStack(spacing: 12) {
+                    if nav.active { activePanel } else { searchPanel }
+                    mapPanel
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label2(text: "How it works")
+                        Text("Directions come from Apple Maps, free. The next turn shows on the glasses, and HALO speaks it where answers are spoken (Settings → Voice). You can also just say \"Take me to the station\". Your location stays on this iPhone.")
+                            .font(.caption).foregroundStyle(Color.mute)
+                    }.panel()
+                }
+                .padding(14)
+            }
+        }
+        .onAppear { nav.requestPermission() }
+    }
+
+    var searchPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label2(text: "Where to?", trailing: nav.mode.rawValue)
+            Picker("Mode", selection: $nav.mode) {
+                ForEach(Navigator.Mode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            HStack {
+                TextField("Search a place or address...", text: $query)
+                    .textFieldStyle(.plain).padding(10)
+                    .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+                    .onSubmit(search)
+                HudButton(title: "Search", action: search)
+            }
+            if searching { ProgressView().tint(.hud) }
+            if !nav.status.isEmpty { Text(nav.status).font(.footnote).foregroundStyle(Color.warn) }
+            ForEach(results, id: \.self) { item in
+                Button {
+                    Task { _ = await nav.start(to: item); results = [] }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name ?? "Place").font(.subheadline).foregroundStyle(.white)
+                            Text(item.placemark.title ?? "").font(.caption).foregroundStyle(Color.mute).lineLimit(1)
+                        }
+                        Spacer()
+                        if let d = nav.distanceTo(item) { Text(d).font(.mono(12)).foregroundStyle(Color.hud2) }
+                    }
+                    .padding(10)
+                    .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.hud.opacity(0.12)))
+                }
+                .buttonStyle(.plain)
+            }
+        }.panel()
+    }
+
+    var activePanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label2(text: "To \(nav.destination)", trailing: nav.remaining)
+            HStack(spacing: 16) {
+                Image(systemName: icon).font(.system(size: 44, weight: .light)).foregroundStyle(Color.hud2)
+                    .frame(width: 70, height: 70)
+                    .background(Color.hud.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hud.opacity(0.35)))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(nav.distance).font(.mono(26, .semibold)).foregroundStyle(Color.hud2)
+                    Text(nav.instruction).font(.subheadline)
+                }
+            }
+            HudButton(title: "Stop directions", ghost: true) { model.stopDirections() }
+        }.panel()
+    }
+
+    var mapPanel: some View {
+        Map(position: $camera) {
+            UserAnnotation()
+            if let r = nav.route { MapPolyline(r.polyline).stroke(Color.hud, lineWidth: 5) }
+        }
+        .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        .frame(height: 260)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hud.opacity(0.2)))
+    }
+
+    var icon: String {
+        switch nav.arrow {
+        case "<-": "arrow.turn.up.left"
+        case "->": "arrow.turn.up.right"
+        case "U": "arrow.uturn.down"
+        case "O": "arrow.triangle.turn.up.right.circle"
+        case "*": "mappin.and.ellipse"
+        default: "arrow.up"
+        }
+    }
+
+    func search() {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return }
+        searching = true
+        Task { results = await nav.search(q); searching = false }
+    }
+}
+
+// MARK: - Teleprompter
+
+struct PrompterPanel: View {
+    @ObservedObject var prompter: Prompter
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label2(text: "Teleprompter", trailing: prompter.running ? "\(prompter.index + 1) / \(prompter.chunks.count)" : "\(prompter.chunks.count) screens")
+            if prompter.running {
+                Text(prompter.current)
+                    .font(.mono(14)).foregroundStyle(Color.hud2)
+                    .frame(maxWidth: .infinity, minHeight: 60, alignment: .topLeading)
+                    .padding(10)
+                    .background(Color.black, in: RoundedRectangle(cornerRadius: 8))
+                ProgressView(value: prompter.progress).tint(.hud)
+                HStack {
+                    HudButton(title: "Back", ghost: true) { prompter.back() }
+                    HudButton(title: prompter.paused ? "Resume" : (prompter.manual ? "Next" : "Pause")) {
+                        if prompter.manual { prompter.next() } else if prompter.paused { prompter.resume() } else { prompter.pause() }
+                    }
+                    Spacer()
+                    HudButton(title: "Stop", ghost: true) { prompter.stop() }
+                }
+            } else {
+                TextEditor(text: $prompter.text)
+                    .font(.footnote)
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 110)
+                    .padding(6)
+                    .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+                Toggle("Move on by tapping the glasses (manual)", isOn: $prompter.manual).font(.footnote)
+                if !prompter.manual {
+                    HStack {
+                        Text("Speed").font(.footnote).foregroundStyle(Color.mute)
+                        Slider(value: $prompter.wordsPerMinute, in: 80...220, step: 10).tint(.hud)
+                        Text("\(Int(prompter.wordsPerMinute)) wpm").font(.mono(11)).frame(width: 62, alignment: .trailing)
+                    }
+                }
+                HudButton(title: "Start on the glasses") { prompter.start() }
+            }
+            Text(prompter.manual ? "Tap the glasses touch pad for the next part." : "Tap the glasses touch pad to pause or resume. Hand signs are off while it runs.")
+                .font(.caption).foregroundStyle(Color.mute)
+        }.panel()
+    }
 }

@@ -4,6 +4,7 @@
 // Plants and landmarks: CrossPrism models (Apache-2.0) on an EfficientNetV2 "vision base" model.
 //   https://huggingface.co/crossprism
 // Dog breeds: Apple's MobileNetV2 (ImageNet: 120 dog breeds and ~40 foods).
+// Traffic & objects: Apple's YOLOv3 Tiny (boxes around cars, bikes, buses and 80 everyday things).
 //   https://developer.apple.com/machine-learning/models/
 
 import Foundation
@@ -36,6 +37,9 @@ final class ModelPacks: NSObject, ObservableObject {
     static let dogs = Pack(id: "dogs", name: "Dog breeds", detail: "120 breeds, plus extra foods",
                            url: URL(string: "https://ml-assets.apple.com/coreml/models/Image/ImageClassification/MobileNetV2/MobileNetV2.mlmodel")!,
                            sizeMB: 25, needsBase: false)
+    static let objects = Pack(id: "objects", name: "Traffic & objects", detail: "Boxes for cars, bikes, buses and 80 things. Needed for traffic warnings",
+                              url: URL(string: "https://ml-assets.apple.com/coreml/models/Image/ObjectDetection/YOLOv3Tiny/YOLOv3Tiny.mlmodel")!,
+                              sizeMB: 34, needsBase: false)
     static let plants = Pack(id: "plants", name: "Plants & flowers", detail: "16,800 species",
                              url: head("nature_flowers", "NatureFlowersHead_quant8", "efficientnetV2M21kFlowersHead_quant8"), sizeMB: 22)
     static let landmarks: [Pack] = [
@@ -53,7 +57,7 @@ final class ModelPacks: NSObject, ObservableObject {
              url: head("travel_australia_antarctica_landmarks", "LandmarksAustraliaAntarcticHead_quant8",
                        "efficientnetV2M21kOceaniaLandmarksHead_quant8"), sizeMB: 2)
     ]
-    static let all: [Pack] = [dogs, base, plants] + landmarks
+    static let all: [Pack] = [objects, dogs, base, plants] + landmarks
 
     @Published private(set) var status: [String: Status] = [:]
     private var loaded: [String: MLModel] = [:]
@@ -78,6 +82,7 @@ final class ModelPacks: NSObject, ObservableObject {
     var plantsReady: Bool { isReady("base") && isReady("plants") }
     var landmarksReady: Bool { isReady("base") && Self.landmarks.contains { isReady($0.id) } }
     var dogsReady: Bool { isReady("dogs") }
+    var objectsReady: Bool { isReady("objects") }
 
     // MARK: - Download and install
 
@@ -177,6 +182,22 @@ final class ModelPacks: NSObject, ObservableObject {
         let parts = label.components(separatedBy: ", ")
         guard parts.count >= 2 else { return label }
         return "\(parts[1...].joined(separator: ", ")) (\(parts[0]))"
+    }
+
+    /// Boxes from YOLOv3 Tiny (COCO names, tidied to match the rest of the app).
+    func objects(_ image: CGImage, minConfidence: Float = 0.4) -> [Detection] {
+        guard let m = model("objects"), let vn = try? VNCoreMLModel(for: m) else { return [] }
+        let req = VNCoreMLRequest(model: vn)
+        req.imageCropAndScaleOption = .scaleFill
+        try? VNImageRequestHandler(cgImage: image, options: [:]).perform([req])
+        let rename = ["motorbike": "motorcycle", "aeroplane": "airplane", "tvmonitor": "tv", "sofa": "couch",
+                      "pottedplant": "potted plant", "diningtable": "dining table", "cell phone": "cellphone"]
+        return ((req.results as? [VNRecognizedObjectObservation]) ?? []).compactMap { o in
+            guard let top = o.labels.first, top.confidence >= minConfidence else { return nil }
+            let r = o.boundingBox
+            return Detection(label: rename[top.identifier] ?? top.identifier, confidence: top.confidence,
+                             box: CGRect(x: r.minX, y: 1 - r.maxY, width: r.width, height: r.height))
+        }
     }
 
     /// Top ImageNet labels from MobileNetV2, cleaned up ("golden retriever").

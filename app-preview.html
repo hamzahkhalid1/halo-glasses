@@ -31,6 +31,16 @@ body{background:#1a1d21;font-family:var(--sf);color:#fff;display:flex;flex-direc
 .bar{width:70px;height:4px;border-radius:2px;background:rgba(94,230,255,.15);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--hud);width:0}
 select.field{flex:1;appearance:none;-webkit-appearance:none}
+textarea.field{font-family:var(--sf)}
+.seg{display:flex;background:rgba(255,255,255,.05);border-radius:9px;padding:2px}
+.seg button{flex:1;border:0;background:none;color:var(--mute);font:600 13px var(--sf);padding:6px;border-radius:7px;cursor:pointer}
+.seg button.on{background:rgba(94,230,255,.18);color:var(--hud2)}
+.turn{width:70px;height:70px;flex:none;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:40px;color:var(--hud2);background:rgba(94,230,255,.08);border:1px solid rgba(94,230,255,.35)}
+.dist{font:600 26px var(--mono);color:var(--hud2)}
+.tpNow{background:#000;border-radius:8px;padding:10px;min-height:60px;font:500 14px var(--mono);color:var(--hud2)}
+.place{display:flex;align-items:center;gap:8px;padding:10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(94,230,255,.12);cursor:pointer;text-align:left;color:#fff;font:15px var(--sf)}
+.place div{flex:1}.place small{display:block;color:var(--mute);font-size:12px}.place b{font:500 12px var(--mono);color:var(--hud2)}
+.mono{font-family:var(--mono)}
 @media (max-width:430px){
   body{padding:0 0 20px;background:var(--bg)} .note:first-of-type{display:none}
   .phone{width:100vw;height:100dvh;border-radius:0;padding:0;box-shadow:none}
@@ -232,6 +242,20 @@ ready</div></div>
         <div class="lab"><span>Send to display</span><span></span></div>
         <div class="row"><input class="field" id="note" placeholder="Show a note on the glasses..."><button class="btn" id="noteBtn">Send</button></div>
       </div>
+      <div class="panel">
+        <div class="lab"><span>Teleprompter</span><span id="tpLab">0 SCREENS</span></div>
+        <div id="tpEdit" style="display:flex;flex-direction:column;gap:10px">
+          <textarea class="field" id="tpText" rows="5" style="resize:vertical;font-size:13px;line-height:1.4">Good morning everyone. Thanks for coming. Today I want to show you HALO, a pair of glasses that can see, read and talk. Let's start with a quick demo.</textarea>
+          <div class="tog" style="font-size:13px"><div>Speed</div><input type="range" id="tpSpeed" min="80" max="220" step="10" value="140" style="flex:1;accent-color:#5ee6ff"><span class="mono" id="tpWpm" style="width:62px;text-align:right">140 wpm</span></div>
+          <div><button class="btn" id="tpStart">Start on the glasses</button></div>
+        </div>
+        <div id="tpRun" style="display:none;flex-direction:column;gap:10px">
+          <div class="tpNow" id="tpNow"></div>
+          <div class="bar" style="width:100%"><i id="tpBar"></i></div>
+          <div class="row"><button class="btn ghost" id="tpBack">Back</button><button class="btn" id="tpPause">Pause</button><span style="flex:1"></span><button class="btn ghost" id="tpStop">Stop</button></div>
+        </div>
+        <p class="cap">Tap the glasses touch pad to pause or resume. Hand signs are off while it runs.</p>
+      </div>
     </section>
 
     <!-- ASK -->
@@ -247,6 +271,37 @@ TO TALK</div></div>
         <div class="lab"><span>Conversation</span><button id="clearChat">Clear</button></div>
         <p class="mute" id="noMsg" style="font:500 11px var(--mono);text-align:center">No questions yet</p>
         <div class="msgs" id="msgs"></div>
+      </div>
+    </section>
+
+    <!-- GO -->
+    <section class="view" data-v="go">
+      <div class="panel" id="goSearch">
+        <div class="lab"><span>Where to?</span><span id="goModeLab">WALK</span></div>
+        <div class="seg" id="goMode"><button class="on" data-m="Walk">Walk</button><button data-m="Drive">Drive</button></div>
+        <div class="row"><input class="field" id="goQ" placeholder="Search a place or address..."><button class="btn" id="goBtn">Search</button></div>
+        <div id="goResults" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+      <div class="panel" id="goActive" style="display:none">
+        <div class="lab"><span id="goTo">To</span><span id="goLeft"></span></div>
+        <div class="core">
+          <div class="turn" id="goArrow">↱</div>
+          <div><b class="dist" id="goDist">120 m</b><p class="foot" id="goInstr">Turn right onto High Street</p></div>
+        </div>
+        <div><button class="btn ghost" id="goStop">Stop directions</button></div>
+      </div>
+      <div class="panel" style="padding:0;overflow:hidden">
+        <svg viewBox="0 0 340 220" style="display:block;width:100%;height:auto;background:#0d1820">
+          <g stroke="#1d2f3a" stroke-width="14" fill="none" stroke-linecap="round"><path d="M20 180H320M70 20V200M200 10V210M20 90H330"/></g>
+          <g fill="#13232d"><rect x="90" y="110" width="90" height="55" rx="6"/><rect x="220" y="110" width="80" height="55" rx="6"/><rect x="90" y="30" width="90" height="45" rx="6"/></g>
+          <path id="goRoute" d="M70 200V180H200V90H320" fill="none" stroke="#5ee6ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>
+          <circle cx="70" cy="196" r="7" fill="#2f8cff" stroke="#fff" stroke-width="2.5"/>
+          <circle id="goPin" cx="320" cy="90" r="6" fill="#ff8a6b" opacity="0"/>
+        </svg>
+      </div>
+      <div class="panel">
+        <div class="lab"><span>How it works</span><span></span></div>
+        <p class="cap">Directions come from Apple Maps, free. The next turn shows on the glasses, and HALO speaks it where answers are spoken. You can also just say "Take me to the station". Your location stays on this iPhone.</p>
       </div>
     </section>
 
@@ -282,6 +337,17 @@ TO TALK</div></div>
         <div class="tog"><div>Control HALO with hand signs<p class="cap">Hold your hand in front of the glasses for a moment</p></div><button class="sw on" id="signSw"></button></div>
         <p class="foot">👍 read text &nbsp; ✌️ translate &nbsp; 👉 what's that? &nbsp; ✋ stop</p>
       </div>
+      <div class="panel" style="gap:12px">
+        <div class="lab"><span>Traffic warnings</span><span id="trLab">NEEDS PACK</span></div>
+        <div class="tog"><div>Warn me about cars and bikes<p class="cap">Buzz, flash and speak when one is coming towards you</p></div><button class="sw on" id="trSw"></button></div>
+        <p class="cap">Needs the Traffic &amp; objects pack below. It only sees what's in front of you, a few times a second, and it can't always tell a parked car you walk right up to from a moving one. An extra pair of eyes, not a safety device: always look yourself.</p>
+      </div>
+      <div class="panel" style="gap:12px">
+        <div class="lab"><span>iPhone notifications</span><span id="ntLab">ON</span></div>
+        <div class="tog"><div>Show notifications on the glasses<p class="cap">Messages, calls and alerts, for 6 seconds</p></div><button class="sw on" id="ntSw"></button></div>
+        <p class="cap">The glasses read them straight from the iPhone. The first time you connect, tap Pair and then Allow. Choose which apps can notify in iPhone Settings → Notifications.</p>
+        <p class="foot" id="ntLast" style="display:none"></p>
+      </div>
       <div class="panel">
         <div class="lab"><span>Recognition packs</span><span>on-device</span></div>
         <p class="cap">Free models. Each one downloads once (use Wi-Fi and keep the app open), then runs on this iPhone with no internet. Plants and landmarks also need the Vision base, which downloads with them.</p>
@@ -305,6 +371,7 @@ TO TALK</div></div>
   <nav class="tabs">
     <button class="tab on" data-t="live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3.2"/></svg>Live</button>
     <button class="tab" data-t="ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg>Ask</button>
+    <button class="tab" data-t="go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l6 17-6-4-6 4z"/></svg>Go</button>
     <button class="tab" data-t="watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 16V10a6 6 0 0112 0v6l2 2H4z"/><path d="M10 20.5a2.2 2.2 0 004 0"/></svg>Watch</button>
     <button class="tab" data-t="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button>
   </nav>
@@ -319,6 +386,10 @@ TO TALK</div></div>
   <button data-sign="peace" title="Peace sign">✌️<small>translate</small></button>
   <button data-sign="point" title="Pointing">👉<small>what's that?</small></button>
   <button data-sign="palm" title="Open hand">✋<small>stop</small></button>
+</div>
+<div class="arms">
+  <button id="demoMsg">📱 Message arrives<small>iPhone notification</small></button>
+  <button id="demoCar">🚗 Car approaching<small>traffic warning</small></button>
 </div>
 <p class="note">Connect the glasses, then try the arm buttons and the hand signs (as if you held your hand in front of the glasses). On a phone, scroll down to find them.</p>
 
@@ -428,6 +499,7 @@ function setOled(t){ $("oled").textContent = t; }
 const shown = d => d.detail && packState.dogs === "ready" ?`${d.label} · ${d.detail}` : d.label;
 let alertTimer;
 function showAlert(label){
+  $("alert").querySelector("b").textContent = "Watch: ";
   $("alertText").textContent = label + " in view";
   $("alert").classList.add("show");
   setOled(`! ${label.toUpperCase()}\nin view`);
@@ -437,7 +509,7 @@ function sendNote(){ const t = $("note").value.trim(); if (t) { setOled(t); $("n
 $("noteBtn").onclick = sendNote; $("note").onkeydown = e => e.key === "Enter" && sendNote();
 
 // ask
-const QUICK = ["What am I looking at?","Read this","Translate this","What colour is this?","Calories in this?","What plant is this?","What landmark is this?","What dog breed is that?","What did I see earlier?","What time is it?","How many people are here?","Repeat"];
+const QUICK = ["What am I looking at?","Take me to the station","Read this","Translate this","What colour is this?","Calories in this?","What plant is this?","What landmark is this?","What dog breed is that?","What did I see earlier?","What time is it?","How many people are here?","Repeat"];
 // questions that need a specific kind of look (same rules as the app)
 const LOOKS = [
   [/\btranslat|in english|what does (this|that|it) mean/, "translate"],
@@ -504,6 +576,9 @@ function addMsg(who, text){
 function ask(q){
   q = q.trim(); if (!q) return;
   addMsg("you", q);
+  if (/\b(stop|cancel|end) (the )?(navigation|directions)\b/i.test(q)) { stopNav(); return say("Directions stopped."); }
+  const go = q.match(/^(?:take me|navigate|directions|get me|go|walk me) (?:to|towards) (.+?)[?.!]*$/i);
+  if (go) return say(startNav(go[1][0].toUpperCase() + go[1].slice(1)));
   const hit = !q.toLowerCase().startsWith("repeat") && LOOKS.find(([re]) => re.test(q.toLowerCase()));
   if (hit) return look(hit[1]);
   let a = answerFor(q);
@@ -562,6 +637,7 @@ document.querySelectorAll("[data-sign]").forEach(b => b.onclick = () => {
 
 // recognition packs (pretend downloads)
 const PACKS = [
+  ["objects","Traffic & objects","Boxes for cars, bikes, buses and 80 things. Needed for traffic warnings",34],
   ["dogs","Dog breeds","120 breeds, plus extra foods",25],
   ["base","Vision base","Needed for plants and landmarks",211],
   ["plants","Plants & flowers","16,800 species",22],
@@ -595,6 +671,129 @@ function getPack(id){
   const t = setInterval(() => { packState[id] = Math.min(100, packState[id] + 20); if (packState[id] >= 100) { clearInterval(t); packState[id] = "ready"; } renderPacks(); }, 250);
 }
 $("dlBtn").onclick = () => { $("dlNote").textContent = ""; setTimeout(() => $("dlNote").textContent = `${$("dlLang").value} is ready to use offline.`, 900); };
+
+// ---------- settings toggles ----------
+let trafficOn = true, notifOn = true;
+function swToggle(id, labId, set){ const s = $(id); s.onclick = () => { s.classList.toggle("on"); set(s.classList.contains("on")); renderToggles(); }; }
+function renderToggles(){
+  $("trLab").textContent = packState.objects === "ready" ? (trafficOn ? "ON" : "OFF") : "NEEDS PACK";
+  $("ntLab").textContent = notifOn ? "ON" : "OFF";
+}
+swToggle("trSw", "trLab", v => trafficOn = v);
+swToggle("ntSw", "ntLab", v => notifOn = v);
+const _renderPacks = renderPacks;
+renderPacks = function(){ _renderPacks(); renderToggles(); };
+
+// ---------- demo: iPhone notification ----------
+let holdUntil = 0;
+$("demoMsg").onclick = () => {
+  if (!live || !hud) return;
+  if (!notifOn) { addMsg("sys", "iPhone notifications are off (Settings)."); return; }
+  const text = "Messages: Sam\nRunning 5 min late, grab a table?";
+  setOled(text); holdUntil = Date.now() + 6000;
+  $("ntLast").style.display = ""; $("ntLast").textContent = "Last: " + text.replace("\n", " · ");
+};
+
+// ---------- demo: car approaching ----------
+$("demoCar").onclick = () => {
+  if (!live || !hud) return;
+  if (packState.objects !== "ready") { addMsg("sys", "Traffic warnings need the Traffic & objects pack (Settings → Recognition packs)."); showBanner("Get the Traffic & objects pack first"); return; }
+  if (!trafficOn) { addMsg("sys", "Traffic warnings are off (Settings)."); return; }
+  const car = DETS.find(d => d.label === "car"), orig = car.box.slice();
+  let k = 0;
+  const grow = setInterval(() => {            // the car's box grows quickly: it's coming towards you
+    k++; const s = 1 + k * .18, [x, y, w, h] = orig;
+    car.box = [x - w * (s - 1) / 2, y - h * (s - 1) / 2, w * s, h * s]; renderDets();
+    if (k === 4) {
+      clearInterval(grow);
+      showBanner("Car coming on the right");
+      setOled("!! CAR COMING\nON THE RIGHT"); holdUntil = Date.now() + 3000;
+      setTimeout(() => { car.box = orig; renderDets(); }, 2500);
+    }
+  }, 220);
+};
+function showBanner(text){
+  $("alert").querySelector("b").textContent = ""; $("alertText").textContent = text;
+  $("alert").classList.add("show");
+  clearTimeout(alertTimer); alertTimer = setTimeout(() => $("alert").classList.remove("show"), 3000);
+}
+
+// ---------- Go: directions demo ----------
+let goMode = "Walk", goTimer = null;
+document.querySelectorAll("#goMode button").forEach(b => b.onclick = () => {
+  goMode = b.dataset.m; document.querySelectorAll("#goMode button").forEach(x => x.classList.toggle("on", x === b));
+  $("goModeLab").textContent = goMode.toUpperCase();
+});
+function goSearch(){
+  const q = $("goQ").value.trim(); if (!q) return;
+  const name = q[0].toUpperCase() + q.slice(1);
+  $("goResults").innerHTML = "";
+  [[name, "Nearest match", "1.2 km"], [name + " (north entrance)", "Second match", "1.5 km"]].forEach(([n, sub, d]) => {
+    const b = document.createElement("button"); b.className = "place";
+    b.innerHTML = "<div></div><b></b>"; b.querySelector("div").textContent = n;
+    const sm = document.createElement("small"); sm.textContent = sub; b.querySelector("div").appendChild(sm);
+    b.querySelector("b").textContent = d; b.onclick = () => startNav(n); $("goResults").appendChild(b);
+  });
+}
+$("goBtn").onclick = goSearch; $("goQ").onkeydown = e => e.key === "Enter" && goSearch();
+const ROUTE = [["↱", "->", "Turn right onto High Street", "Right: High St", 120], ["↰", "<-", "Turn left onto Mill Road", "Left: Mill Rd", 300], ["↑", "^", "Continue onto Bridge Street", "On: Bridge St", 200], ["⚑", "*", "Arrive", "Arrived", 0]];
+function startNav(name){
+  $("goSearch").style.display = "none"; $("goActive").style.display = "";
+  $("goRoute").setAttribute("opacity", 1); $("goPin").setAttribute("opacity", 1);
+  $("goTo").textContent = "To " + name;
+  let i = 0, d = ROUTE[0][4];
+  clearInterval(goTimer);
+  const tick = () => {
+    const [icon, ascii, instr, short] = ROUTE[i];
+    const left = d + ROUTE.slice(i + 1).reduce((a, r) => a + r[4], 0);
+    $("goArrow").textContent = icon; $("goInstr").textContent = instr;
+    $("goDist").textContent = i === ROUTE.length - 1 ? "Here" : d + " m";
+    $("goLeft").textContent = `${(left / 1000).toFixed(1)} KM · ${Math.max(1, Math.round(left / 80))} MIN`;
+    if (Date.now() > holdUntil) setOled(i === ROUTE.length - 1 ? `*  Arrived\n${name}` : `${ascii} ${d} m\n${short}`);
+    if (i === ROUTE.length - 1) { clearInterval(goTimer); setTimeout(stopNav, 3000); return; }
+    d -= 20; if (d <= 0) { i++; d = ROUTE[i][4]; }
+  };
+  tick(); goTimer = setInterval(tick, 600);
+  return `Directions to ${name}: 1.2 km, about 15 min.`;
+}
+function stopNav(){
+  clearInterval(goTimer); $("goSearch").style.display = ""; $("goActive").style.display = "none";
+  $("goRoute").setAttribute("opacity", 0); $("goPin").setAttribute("opacity", 0); $("goResults").innerHTML = "";
+}
+$("goStop").onclick = stopNav;
+
+// ---------- teleprompter demo ----------
+let tpChunks = [], tpI = 0, tpTimer = null, tpPaused = false;
+function tpBuild(){
+  const out = []; let cur = "";
+  $("tpText").value.split(/\s+/).filter(Boolean).forEach(w => {
+    if (cur && cur.length + 1 + w.length > 36) { out.push(cur); cur = ""; }
+    cur += (cur ? " " : "") + w;
+    if (/[.!?]$/.test(w) && cur.length > 18) { out.push(cur); cur = ""; }
+  });
+  if (cur) out.push(cur);
+  tpChunks = out; $("tpLab").textContent = out.length + " SCREENS";
+}
+function tpShow(){
+  clearTimeout(tpTimer);
+  const c = tpChunks[tpI];
+  $("tpNow").textContent = c; setOled(c); $("tpBar").style.width = ((tpI + 1) / tpChunks.length * 100) + "%";
+  $("tpLab").textContent = `${tpI + 1} / ${tpChunks.length}`;
+  if (tpPaused) return;
+  const secs = Math.max(1.2, c.split(" ").length / +$("tpSpeed").value * 60 + .4);
+  tpTimer = setTimeout(() => { if (tpI + 1 < tpChunks.length) { tpI++; tpShow(); } else tpStop("End of notes"); }, secs * 1000);
+}
+function tpStop(msg){
+  clearTimeout(tpTimer); $("tpEdit").style.display = "flex"; $("tpRun").style.display = "none"; tpBuild();
+  if (msg) setOled(msg);
+}
+$("tpText").oninput = tpBuild;
+$("tpSpeed").oninput = () => $("tpWpm").textContent = $("tpSpeed").value + " wpm";
+$("tpStart").onclick = () => { tpBuild(); if (!tpChunks.length) return; tpI = 0; tpPaused = false; $("tpPause").textContent = "Pause"; $("tpEdit").style.display = "none"; $("tpRun").style.display = "flex"; tpShow(); };
+$("tpPause").onclick = () => { tpPaused = !tpPaused; $("tpPause").textContent = tpPaused ? "Resume" : "Pause"; if (!tpPaused) tpShow(); else clearTimeout(tpTimer); };
+$("tpBack").onclick = () => { if (tpI > 0) { tpI--; tpShow(); } };
+$("tpStop").onclick = () => tpStop("HALO\nready");
+tpBuild();
 
 renderPacks(); renderWatch(); renderSeen(); setState("offline");
 </script>

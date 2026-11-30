@@ -16,6 +16,10 @@
     pair of glasses. Press again to turn everything back on.
   - Left button: sun shade. Darkens / clears the liquid-crystal film in front of the lenses.
 
+  iPhone notifications (halo_ancs.h)
+  - Messages, calls and other alerts show on the display for 6 seconds. The first time, the iPhone
+    asks to pair with HALO and to share notifications: tap Pair and Allow.
+
   Arduino IDE setup
   - Board package "esp32" by Espressif (4.x), board "XIAO_ESP32S3", Tools > PSRAM: "OPI PSRAM"
   - Libraries: "U8g2" (olikraus) and "ESP8266Audio" (Earle F. Philhower) from the Library Manager,
@@ -38,6 +42,7 @@
 #include "esp_camera.h"
 #include <ESP_I2S.h>
 #include <BLE.h>          // the Bluetooth library built into esp32 core 4.x
+#include "halo_ancs.h"     // iPhone notifications on the display
 #include <AudioOutput.h>
 #include <ESP8266SAM.h>
 
@@ -70,13 +75,18 @@ static const BLEUUID FRAME_UUID("7a1f0002-3c2b-4d8e-9a10-48414c4f0000");   // no
 static const BLEUUID CTRL_UUID ("7a1f0003-3c2b-4d8e-9a10-48414c4f0000");   // write: 'F' = send one frame, 'H' = one sharp frame
 static const BLEUUID TEXT_UUID ("7a1f0004-3c2b-4d8e-9a10-48414c4f0000");   // write: text to show
 static const BLEUUID EVENT_UUID("7a1f0005-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'T' tap, 'D' talk start, 'U' talk end,
-                                                                            //   'Z' HUD off, 'W' HUD on, 'K' shade on, 'k' shade off
+                                                                            //   'Z' HUD off, 'W' HUD on, 'K' shade on, 'k' shade off,
+                                                                            //   'N' + app 0x1F title 0x1F message: iPhone notification
 static const BLEUUID AUDIO_UUID("7a1f0006-3c2b-4d8e-9a10-48414c4f0000");   // notify: 'A' start, mu-law audio, 'E' end
 static const BLEUUID SAY_UUID  ("7a1f0007-3c2b-4d8e-9a10-48414c4f0000");   // write: text to speak
 
 BLECharacteristic frameChar, eventChar, audioChar, ctrlChar, textChar, sayChar;
 volatile bool connected = false, frameWanted = false, sharpWanted = false, textChanged = false, sayWanted = false, stateWanted = false;
 bool hudOn = true, shadeOn = false;
+bool notifOn = true;                            // show iPhone notifications (the app can turn this off)
+volatile uint16_t connHandle = 0xFFFF;
+volatile uint32_t ancsAt = 0;                   // when to start listening for iPhone notifications
+uint32_t holdUntil = 0; bool restoreText = false;   // keep a notification on screen for a few seconds
 volatile uint16_t mtu = 23;
 String shownText = "HALO\nwaiting for\nphone...", sayText;
 
@@ -265,6 +275,37 @@ void setShade(bool on) {
   if (connected) notifyByte(eventChar, on ? 'K' : 'k');
 }
 
+// ---------- iPhone notifications ----------
+// The display font is plain ASCII: keep plain characters, turn curly quotes into straight ones, drop emoji.
+String plain(const char *s) {
+  String o;
+  for (const uint8_t *p = (const uint8_t *)s; *p; ) {
+    if (*p < 0x80) { o += (char)*p++; continue; }
+    if (p[0] == 0xE2 && p[1] == 0x80 && p[2]) {
+      uint8_t c = p[2];
+      if (c == 0x98 || c == 0x99) o += '\'';
+      else if (c == 0x9C || c == 0x9D) o += '"';
+      else if (c == 0xA6) o += "...";
+      else if (c == 0x93 || c == 0x94) o += '-';
+      p += 3; continue;
+    }
+    p++; while ((*p & 0xC0) == 0x80) p++;          // skip any other multi-byte character
+  }
+  return o;
+}
+
+void showNotification() {
+  String app = plain(ancs::app), title = plain(ancs::title), msg = plain(ancs::message);
+  String head = ancs::category == 1 ? "CALL: " + title : app + ": " + title;
+  drawText(head + "\n" + msg);
+  holdUntil = millis() + 6000; restoreText = true;  // app text waits until this has been read
+  if (connected) {                                  // tell the phone too, so its display mirror matches
+    String p = "N" + app + "\x1f" + title + "\x1f" + msg;
+    size_t n = min((size_t)p.length(), (size_t)(mtu > 23 ? mtu - 3 : 20));
+    sendNotify(eventChar, (const uint8_t *)p.c_str(), n);
+  }
+}
+
 // true once per press (button to GND, debounced)
 bool pressed(int pin, bool &last, uint32_t &t) {
   bool down = digitalRead(pin) == LOW;
@@ -291,10 +332,18 @@ void setup() {
 
   BLE.begin("HALO");
   BLE.setMTU(517);
+  // pairing (once, "Just Works") is needed for iPhone notifications
+  BLESecurity sec = BLE.getSecurity();
+  sec.setIOCapability(BLEIOCapability::NoInputNoOutput);
+  sec.setAuthenticationMode(true, false, true);
+  ancs::setup();
   BLEServer server = BLE.createServer();
-  server.onConnect([](BLEServer &s, const BLEConnInfo &c) { connected = true; mtu = c.getMTU(); shownText = "HALO\nconnected"; textChanged = true; });
+  server.onConnect([](BLEServer &s, const BLEConnInfo &c) {
+    connected = true; mtu = c.getMTU(); shownText = "HALO\nconnected"; textChanged = true;
+    connHandle = c.getHandle(); ancsAt = millis() + 2500;   // let the app finish connecting first
+  });
   server.onDisconnect([](BLEServer &s, const BLEConnInfo &c, uint8_t reason) {
-    connected = false; frameWanted = false; mtu = 23;
+    connected = false; frameWanted = false; mtu = 23; ancsAt = 0;
     shownText = "HALO\nwaiting for\nphone..."; textChanged = true;
     s.startAdvertising();
   });
@@ -311,6 +360,8 @@ void setup() {
     if (n && d[0] == 'F') { if (hudOn) frameWanted = true; else stateWanted = true; }   // HUD off: tell the phone why
     if (n && d[0] == 'H') { if (hudOn) { sharpWanted = true; frameWanted = true; } else stateWanted = true; }   // one sharp 800x600 frame
     if (n && d[0] == 'Q') stateWanted = true;                                         // phone asks for HUD / shade state
+    if (n && d[0] == 'N') notifOn = true;                                             // iPhone notifications on
+    if (n && d[0] == 'n') notifOn = false;                                            // ... and off
   });
   textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { shownText = c.getStringValue(); textChanged = true; });
   sayChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { if (hudOn) { sayText = c.getStringValue(); sayWanted = true; } });
@@ -327,9 +378,12 @@ void loop() {
   if (pressed(HUD_BTN, hudLast, hudT)) setHud(!hudOn);
   if (pressed(SHADE_BTN, shadeLast, shadeT)) setShade(!shadeOn);   // works in both modes
   if (stateWanted && connected) { stateWanted = false; sendState(); }
-  if (!hudOn) { textChanged = false; delay(20); return; }           // plain glasses: nothing else runs
+  if (ancsAt && connected && millis() > ancsAt) { ancsAt = 0; ancs::begin(connHandle); }
+  if (!hudOn) { textChanged = false; ancs::pending = false; delay(20); return; }   // plain glasses: nothing else runs
 
-  if (textChanged) { textChanged = false; drawText(shownText); }
+  if (ancs::pending) { ancs::pending = false; if (notifOn) showNotification(); }
+  if (restoreText && millis() >= holdUntil) { restoreText = false; textChanged = true; }
+  if (textChanged && millis() >= holdUntil) { textChanged = false; drawText(shownText); }
   if (sayWanted) {
     sayWanted = false;
     String t = sayText;

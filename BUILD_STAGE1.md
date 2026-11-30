@@ -250,6 +250,19 @@ For the prototype you need three extra small parts:
 2. Press the **left** button: the light valve goes dark. Press again: clear.
 3. Connect the phone, then press the **right** button. The OLED says "HUD off" and goes dark, and the app shows **Plain glasses mode**. Press again: "HALO on" and the camera feed comes back.
 
+## 12. iPhone notifications on the glasses
+
+No extra parts. The latest firmware (both `halo_stage1` and `halo_stage1b`) can show your iPhone's notifications on the display.
+
+1. Upload the latest firmware (section 4 or 10). The sketch folder now has a second file, `halo_ancs.h`. Keep it next to the `.ino`.
+2. Connect from the HALO app (or HALO Link). After a couple of seconds the iPhone asks **"Bluetooth Pairing Request: HALO"**. Tap **Pair**.
+3. It then asks **"Allow HALO to receive your notifications?"**. Tap **Allow**.
+4. Send yourself a message. It shows on the glasses for 6 seconds, as `Messages: Sam` with the text below it.
+
+- Pick which apps can notify in iPhone **Settings → Notifications**, as usual.
+- Turn it off in the HALO app's **Settings → iPhone notifications**, or stop sharing in iPhone **Settings → Bluetooth → ⓘ next to HALO → Share System Notifications**.
+- If the pairing pop-up never appears: iPhone **Settings → Bluetooth → ⓘ next to HALO → Forget This Device**, then connect again.
+- Emoji and other special characters are left out, because the display font only has plain letters.
 ## Next: Stage 2
 
 - **Ready:** the native **iPhone app** with Apple's on-device AI, a natural voice and auto-reconnect. Setup steps: [ios/README.md](ios/README.md)

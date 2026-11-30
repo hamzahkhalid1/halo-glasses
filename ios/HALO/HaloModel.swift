@@ -38,6 +38,8 @@ final class HaloModel: ObservableObject {
     let voice = Voice()
     let brain = Brain()
     let packs = ModelPacks()
+    let nav = Navigator()
+    let prompter = Prompter()
 
     @Published private(set) var frame: UIImage?
     @Published private(set) var detections: [Detection] = []
@@ -51,6 +53,9 @@ final class HaloModel: ObservableObject {
     @Published var speakOnGlasses: Bool { didSet { UserDefaults.standard.set(speakOnGlasses, forKey: "speakGlasses") } }
     @Published var speakOnPhone: Bool { didSet { UserDefaults.standard.set(speakOnPhone, forKey: "speakPhone") } }
     @Published var handSigns: Bool { didSet { UserDefaults.standard.set(handSigns, forKey: "handSigns") } }
+    @Published var trafficWarnings: Bool { didSet { UserDefaults.standard.set(trafficWarnings, forKey: "traffic") } }
+    @Published var showNotifications: Bool { didSet { UserDefaults.standard.set(showNotifications, forKey: "notifications"); link.notificationsOn = showNotifications } }
+    @Published private(set) var lastNotification: String?
     @Published private(set) var lastSign: HandSign?
 
     private var pendingLook: Look?
@@ -61,6 +66,7 @@ final class HaloModel: ObservableObject {
     private var signAt = Date.distantPast
     private var breedAt = Date.distantPast
     private var lastBreed: String?
+    private var traffic = TrafficWatch()
 
     static let watchable = ["person", "dog", "cat", "car", "bicycle", "bus", "motorcycle", "truck", "traffic light",
                             "backpack", "laptop", "cup", "bottle", "book", "keyboard", "chair"]
@@ -76,10 +82,33 @@ final class HaloModel: ObservableObject {
         speakOnGlasses = d.object(forKey: "speakGlasses") as? Bool ?? true
         speakOnPhone = d.object(forKey: "speakPhone") as? Bool ?? false
         handSigns = d.object(forKey: "handSigns") as? Bool ?? true
+        trafficWarnings = d.object(forKey: "traffic") as? Bool ?? true
+        showNotifications = d.object(forKey: "notifications") as? Bool ?? true
+        link.notificationsOn = showNotifications
 
         link.onFrame = { [weak self] img in self?.process(img) }
-        link.onTap = { [weak self] in self?.ask("What am I looking at?") }
-        link.onHold = { [weak self] in self?.repeatLast() }
+        link.onTap = { [weak self] in
+            guard let self else { return }
+            if prompter.running { prompter.tap() } else { ask("What am I looking at?") }
+        }
+        link.onHold = { [weak self] in
+            guard let self else { return }
+            if prompter.running { prompter.back() } else { repeatLast() }
+        }
+        link.onNotification = { [weak self] app, title, message in
+            guard let self else { return }
+            let line = "\(app): \(title)" + (message.isEmpty ? "" : "\n\(message)")
+            display = line                                   // the glasses are already showing it
+            answerUntil = Date().addingTimeInterval(6)
+            lastNotification = line
+        }
+        nav.onUpdate = { [weak self] glasses, speech, important in
+            guard let self else { return }
+            if important || Date() > answerUntil { display = glasses; link.show(glasses) }
+            if let speech { speakOut(speech) }
+        }
+        prompter.onShow = { [weak self] chunk, seconds in self?.showOnGlasses(chunk, hold: seconds) }
+        prompter.onFinish = { [weak self] in self?.showOnGlasses("End of notes", hold: 3) }
         link.onTalkStart = { [weak self] in
             self?.listening = true
             self?.answerUntil = Date().addingTimeInterval(10)
@@ -116,13 +145,20 @@ final class HaloModel: ObservableObject {
         frame = img
         if let cg = img.cgImage {
             var dets = SceneReader.analyze(cg)
+            if packs.objectsReady {                          // boxes for cars, bikes, buses and 80 everyday things
+                let hasPeople = dets.contains { $0.label == "person" }
+                let objs = packs.objects(cg).filter { $0.label != "person" || !hasPeople }
+                let boxed = Set(objs.map(\.label))
+                dets = dets.filter { $0.box != nil || !boxed.contains($0.label) } + objs
+            }
             addBreed(&dets, cg)
             detections = dets
-            if handSigns && pendingLook == nil && !thinking, let sign = Lens.handSign(cg) { seeSign(sign) } else { signStreak = 0 }
+            if trafficWarnings, let warning = traffic.check(dets) { warnTraffic(warning) }
+            if handSigns && !prompter.running && pendingLook == nil && !thinking, let sign = Lens.handSign(cg) { seeSign(sign) } else { signStreak = 0 }
         }
         remember(detections)
         checkWatch(detections)
-        if Date() > answerUntil {
+        if Date() > answerUntil && !nav.active && !prompter.running {
             let top = detections.prefix(3).map { "\($0.detail ?? $0.label) \(Int($0.confidence * 100))%" }
             let t = top.isEmpty ? "HALO\nlooking..." : top.joined(separator: "\n")
             if t != display { showOnGlasses(t, hold: 0) }
@@ -147,6 +183,45 @@ final class HaloModel: ObservableObject {
             lastBreed = packs.breed(cg)?.name
         }
         if let b = lastBreed { for i in dets.indices where dets[i].label == "dog" { dets[i].detail = b } }
+    }
+
+    // MARK: - Traffic warning
+
+    private func warnTraffic(_ warning: String) {
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        alert = warning
+        showOnGlasses("!! " + warning.uppercased(), hold: 3)
+        speakOut(warning)
+    }
+
+    /// Speaks short prompts (directions, warnings) wherever answers are spoken.
+    private func speakOut(_ text: String) {
+        if speakOnGlasses && link.hasVoice { link.say(text) }
+        if speakOnPhone { voice.speak(text) }
+    }
+
+    // MARK: - Directions
+
+    func navigate(to place: String) async {
+        answer("Looking for \(place)...")
+        let found = await nav.search(place)
+        guard let first = found.first else { answer("I couldn't find \(place)."); return }
+        answer(await nav.start(to: first))
+    }
+
+    func stopDirections() { nav.stop(); answer("Directions stopped.") }
+
+    static func navIntent(_ q: String) -> String? {
+        let s = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        for p in [#"^(?:take me|navigate|directions|get me|guide me|walk me|drive me)\s+(?:to|towards)\s+(.+)$"#,
+                  #"^how (?:do|can) i get to\s+(.+)$"#, #"^directions\s+(.+)$"#, #"^(?:go|navigate) to\s+(.+)$"#] {
+            if let re = try? NSRegularExpression(pattern: p, options: .caseInsensitive),
+               let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),
+               let r = Range(m.range(at: 1), in: s) {
+                return String(s[r]).trimmingCharacters(in: CharacterSet(charactersIn: " ?.!"))
+            }
+        }
+        return nil
     }
 
     // MARK: - Hand signs
@@ -321,7 +396,7 @@ final class HaloModel: ObservableObject {
             guard let hit = watch.first(where: { d.label.contains($0) }) else { continue }
             defer { lastAlert[hit] = now }
             if let t = lastAlert[hit], now.timeIntervalSince(t) < 20 { continue }   // alert again only after 20 s out of view
-            alert = hit
+            alert = "Watch: \(hit) in view"
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             showOnGlasses("! \(hit.uppercased())\nin view", hold: 4)
         }
@@ -367,6 +442,17 @@ final class HaloModel: ObservableObject {
         guard !q.isEmpty else { return }
         messages.append(Message(who: .you, text: q))
         if q.lowercased().hasPrefix("repeat") { repeatLast(); return }
+        let lower = q.lowercased()
+        if lower.range(of: #"\b(stop|cancel|end|quit) (the )?(navigation|directions|route)\b"#, options: .regularExpression) != nil {
+            stopDirections(); return
+        }
+        if let place = Self.navIntent(q) { Task { await navigate(to: place) }; return }
+        if lower.range(of: #"\b(start|open|begin) (the )?(teleprompter|prompter|my notes)\b"#, options: .regularExpression) != nil {
+            prompter.start(); answer("Teleprompter started. Tap the glasses to pause."); return
+        }
+        if lower.range(of: #"\b(stop|close|end) (the )?(teleprompter|prompter)\b"#, options: .regularExpression) != nil {
+            prompter.stop(); answer("Teleprompter stopped."); return
+        }
         if let kind = Self.intent(q) { look(kind); return }
 
         let mem = memory.mapValues { $0.last }
