@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HALO · technical drawing</title>
+<style>
+  html,body{margin:0;background:#1b1f24;color:#dfe6ea;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .bar{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:12px}
+  .bar a,.bar button{font:600 13px system-ui,sans-serif;padding:8px 14px;border-radius:8px;border:1px solid #3c4650;background:#262c33;color:#e8eef2;cursor:pointer;text-decoration:none}
+  .bar span{color:#8c99a3;font-size:13px}
+  .wrap{padding:0 12px 24px;overflow:auto}
+  svg#sheet{display:block;margin:0 auto;width:min(100%,1600px);height:auto;background:#fff;box-shadow:0 8px 40px rgba(0,0,0,.5)}
+  /* drawing styles (units are mm) */
+  #sheet{font-family:Arial,Helvetica,sans-serif}
+  #sheet .k{fill:none;stroke:#111;stroke-width:.45;stroke-linejoin:round;stroke-linecap:round}
+  #sheet .kf{fill:#fff;stroke:#111;stroke-width:.45;stroke-linejoin:round}
+  #sheet .t2{fill:none;stroke:#111;stroke-width:.22}
+  #sheet .h{fill:none;stroke:#333;stroke-width:.22;stroke-dasharray:1.4 .7}
+  #sheet .c{fill:none;stroke:#555;stroke-width:.16;stroke-dasharray:5 1 1 1}
+  #sheet .d{fill:none;stroke:#111;stroke-width:.16}
+  #sheet .e{fill:none;stroke:#111;stroke-width:.14}
+  #sheet .lens{fill:#eef4f8;fill-rule:evenodd}
+  #sheet .hud{fill:url(#hatchL);stroke:#333;stroke-width:.22;stroke-dasharray:1.4 .7}
+  #sheet .sec{fill:url(#hatch);stroke:#111;stroke-width:.45;fill-rule:evenodd}
+  #sheet .bat{fill:url(#hatch2);stroke:#111;stroke-width:.3}
+  #sheet .strip{fill:url(#dots);stroke:#111;stroke-width:.22}
+  #sheet .cut{fill:none;stroke:#111;stroke-width:.35;stroke-dasharray:6 1.2 1.2 1.2}
+  #sheet text{fill:#111}
+  #sheet .dt{font-size:2.4px}
+  #sheet .vt{font-size:3.4px;font-weight:700;letter-spacing:.2px}
+  #sheet .vs{font-size:2.2px}
+  #sheet .bn{font-size:2.3px;font-weight:700}
+  #sheet .pn{font-size:2.2px;font-weight:700}
+  #sheet .ps{font-size:1.75px;fill:#444}
+  #sheet .nt{font-size:1.9px}
+  #sheet .tb{font-size:1.9px;fill:#555}
+  #sheet .tbv{font-size:2.8px;font-weight:700}
+  #sheet .big{font-size:5.2px;font-weight:700;letter-spacing:.6px}
+  @media print{
+    @page{size:A3 landscape;margin:0}
+    html,body{background:#fff}
+    .bar{display:none}
+    .wrap{padding:0}
+    svg#sheet{width:420mm;height:297mm;box-shadow:none}
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="print">Print / save as PDF (A3)</button>
+  <button id="save">Download SVG</button>
+  <a href="model.html">3D model</a>
+  <span>Printed on A3 at 100%, the drawing is 1:1 (true size).</span>
+</div>
+<div class="wrap">
+<svg id="sheet" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 297" width="420mm" height="297mm">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="2.6" markerHeight="2.6" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0 1.8L10 5L0 8.2Z" fill="#111"/>
+    </marker>
+    <marker id="dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="1" markerHeight="1" markerUnits="userSpaceOnUse">
+      <circle cx="5" cy="5" r="5" fill="#111"/>
+    </marker>
+    <pattern id="hatch" patternUnits="userSpaceOnUse" width="1.2" height="1.2" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="1.2" stroke="#111" stroke-width=".18"/>
+    </pattern>
+    <pattern id="hatch2" patternUnits="userSpaceOnUse" width=".9" height=".9" patternTransform="rotate(-45)">
+      <rect width=".9" height=".9" fill="#f1f1f1"/><line x1="0" y1="0" x2="0" y2=".9" stroke="#555" stroke-width=".12"/>
+    </pattern>
+    <pattern id="hatchL" patternUnits="userSpaceOnUse" width="1.4" height="1.4" patternTransform="rotate(45)">
+      <rect width="1.4" height="1.4" fill="#f4f8fb"/><line x1="0" y1="0" x2="0" y2="1.4" stroke="#9aa7b0" stroke-width=".12"/>
+    </pattern>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width=".8" height=".8">
+      <rect width=".8" height=".8" fill="#fff"/><circle cx=".4" cy=".4" r=".12" fill="#555"/>
+    </pattern>
+  </defs>
+</svg>
+</div>
+
+<script>
+// HALO glasses, general-arrangement drawing. All sizes in mm, taken from model.html (1 model unit = 10 mm).
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("sheet");
+const r2 = v => Math.round(v * 100) / 100;
+function el(tag, attrs, parent = svg) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e); return e;
+}
+const pts = a => a.map(p => r2(p[0]) + " " + r2(p[1])).join(" ");
+function line(a, b, cls) { return el("line", { x1: r2(a[0]), y1: r2(a[1]), x2: r2(b[0]), y2: r2(b[1]), class: cls }); }
+function rect(P, x1, y1, x2, y2, cls, rx = 0) {
+  const [a, b] = P(x1, y1), [c, d] = P(x2, y2);
+  return el("rect", { x: r2(Math.min(a, c)), y: r2(Math.min(b, d)), width: r2(Math.abs(c - a)), height: r2(Math.abs(d - b)), rx, class: cls });
+}
+function circ(P, x, y, r, cls) { const [a, b] = P(x, y); return el("circle", { cx: r2(a), cy: r2(b), r, class: cls }); }
+function ell(P, x, y, rx, ry, cls) { const [a, b] = P(x, y); return el("ellipse", { cx: r2(a), cy: r2(b), rx, ry, class: cls }); }
+function txt(x, y, s, cls = "dt", anchor = "start", rot = 0) {
+  const e = el("text", { x: r2(x), y: r2(y), class: cls, "text-anchor": anchor });
+  if (rot) e.setAttribute("transform", `rotate(${rot} ${r2(x)} ${r2(y)})`);
+  e.textContent = s; return e;
+}
+// dimensions, in sheet coordinates
+function dimH(x1, y1, x2, y2, yd, label, tx) {
+  const s1 = yd > y1 ? 1 : -1, s2 = yd > y2 ? 1 : -1;
+  line([x1, y1 + s1 * .8], [x1, yd + s1 * 1.4], "e");
+  line([x2, y2 + s2 * .8], [x2, yd + s2 * 1.4], "e");
+  el("line", { x1: r2(x1), y1: r2(yd), x2: r2(x2), y2: r2(yd), class: "d", "marker-start": "url(#ar)", "marker-end": "url(#ar)" });
+  txt(tx ?? (x1 + x2) / 2, yd - .8, label, "dt", "middle");
+}
+function dimV(x1, y1, x2, y2, xd, label) {
+  const s1 = xd > x1 ? 1 : -1, s2 = xd > x2 ? 1 : -1;
+  line([x1 + s1 * .8, y1], [xd + s1 * 1.4, y1], "e");
+  line([x2 + s2 * .8, y2], [xd + s2 * 1.4, y2], "e");
+  el("line", { x1: r2(xd), y1: r2(y1), x2: r2(xd), y2: r2(y2), class: "d", "marker-start": "url(#ar)", "marker-end": "url(#ar)" });
+  txt(xd - .8, (y1 + y2) / 2, label, "dt", "middle", -90);
+}
+// numbered part balloon with a leader to the part
+function balloon(n, p, b) {
+  const dx = p[0] - b[0], dy = p[1] - b[1], L = Math.hypot(dx, dy) || 1;
+  line([b[0] + dx / L * 2.6, b[1] + dy / L * 2.6], p, "e").setAttribute("marker-end", "url(#dot)");
+  el("circle", { cx: r2(b[0]), cy: r2(b[1]), r: 2.6, class: "kf" }).setAttribute("stroke-width", ".25");
+  txt(b[0], b[1] + .85, String(n), "bn", "middle");
+}
+
+// ---------- sheet frame ----------
+el("rect", { x: 10, y: 10, width: 400, height: 277, class: "k" }).setAttribute("stroke-width", ".7");
+for (let i = 0; i < 8; i++) {                       // zone marks
+  const x = 10 + 50 * i + 25;
+  txt(x, 8.6, String(i + 1), "tb", "middle"); txt(x, 291.2, String(i + 1), "tb", "middle");
+  if (i) { line([10 + 50 * i, 10], [10 + 50 * i, 12], "t2"); line([10 + 50 * i, 287], [10 + 50 * i, 285], "t2"); }
+}
+"ABCDEF".split("").forEach((c, i) => {
+  const y = 10 + 277 / 6 * i + 277 / 12;
+  txt(7, y + .8, c, "tb", "middle"); txt(413, y + .8, c, "tb", "middle");
+  if (i) { line([10, 10 + 277 / 6 * i], [12, 10 + 277 / 6 * i], "t2"); line([410, 10 + 277 / 6 * i], [408, 10 + 277 / 6 * i], "t2"); }
+});
+
+// ---------- view positions ----------
+const FX = 90, FY = 224;   // front view: x = across, y = up (lens centre line at y 0)
+const TY = 176;            // top view: z = forward (front face at z +1.6, arm tips at z -146)
+const SX = 185;            // side view (from the wearer's left): z to the left, y up
+const AX = 336, AY = 80.5; // view A (wearer's right arm, outer face): z to the right
+const F = (x, y) => [FX + x, FY - y];
+const TV = (x, z) => [FX + x, TY + z];    // top view: front (z > 0) at the bottom, arm tips (z = -146) at the top
+const S = (z, y) => [SX - z, FY - y];
+const A = (z, y) => [AX + z, AY - y];
+
+const LX = 28.5, TX = 56.2, TZ = -4.6;           // lens centre, arm centre, arm start (behind the hinge)
+const armZ = u => TZ - u;                        // z of a point u mm along the arm
+
+// ===================== FRONT VIEW =====================
+function lensD(mir, sx = 1, sy = 1, oy = 0) {
+  const P = (x, y) => F(mir * (LX + x * 10 * sx), (y * sy + oy) * 10);
+  const seg = [["M", -.2, -1.5], ["C", 1.6, -1.56, 2.48, -1.3, 2.6, -.45], ["C", 2.68, .3, 2.7, 1.3, 2.66, 1.52],
+    ["C", 2.62, 1.78, 2.45, 1.8, 2.1, 1.8], ["L", -2.05, 1.8], ["C", -2.42, 1.8, -2.5, 1.62, -2.5, 1.3],
+    ["C", -2.5, -.7, -2.1, -1.46, -.2, -1.5]];
+  return seg.map(([c, ...v]) => { const p = []; for (let i = 0; i < v.length; i += 2) p.push(P(v[i], v[i + 1])); return c + pts(p); }).join("") + "Z";
+}
+// centre lines
+line(F(-64, 0), F(64, 0), "c"); line(F(0, -19), F(0, 22), "c");
+[-1, 1].forEach(m => line(F(m * LX, -19), F(m * LX, 21), "c"));
+// lenses + rims
+[-1, 1].forEach(m => {
+  el("path", { d: lensD(m) + lensD(m, .955, .94, .02), class: "k lens" });
+  el("path", { d: lensD(m, .955, .94, .02), class: "t2" });
+});
+// HUD waveguide area in the wearer's right lens (left in this view)
+rect(F, -36, -1, -19, 9, "hud");
+// bridge (arch) and brow bar
+el("path", { d: `M${pts([F(-5.15, 6.2)])} A5.15 5.15 0 0 1 ${pts([F(5.15, 6.2)])} L${pts([F(4.05, 6.2)])} A4.05 4.05 0 0 0 ${pts([F(-4.05, 6.2)])}Z`, class: "kf" });
+rect(F, -7, 14.05, 7, 14.95, "kf", .4);
+// end pieces with screw heads (left one hides the camera)
+[-1, 1].forEach(m => {
+  rect(F, m * 53.3, 8.3, m * 58.3, 14.1, "kf", 1.2);
+  circ(F, m * 55.8, 11.2, 1.05, "t2"); circ(F, m * 55.8, 11.2, .5, "k");
+});
+circ(F, 55.8, 10.42, .28, "t2");                       // camera-on LED
+[-1, 1].forEach(m => ell(F, m * 6.2, -4.2, 1.1, 2.5, "t2"));   // nose pads (behind the lens)
+rect(F, -57.3, 8.4, -54.3, 13.0, "h");                 // display engine, hidden in the right end piece
+// dimensions
+dimV(...F(55.4, -15.6), ...F(55.4, 18), FX + 64, "33.6");
+dimH(...F(3.5, -6), ...F(55.5, -6), FY + 21, "52  (lens)");
+dimH(...F(-3.5, -6), ...F(3.5, -6), FY + 21, "7", FX);
+txt(FX, FY + 16.7, "bridge", "vs", "middle");
+dimH(...F(-58.5, 8.3), ...F(58.5, 8.3), FY + 28, "117  (overall)");
+txt(26, FY + 38, "FRONT VIEW", "vt"); txt(26, FY + 41.4, "Scale 1:1 · as seen facing the wearer", "vs");
+// balloons
+balloon(1, F(-40, 17.6), [50, 194]);
+balloon(4, F(-27, 6), [68, 194]);
+balloon(3, F(22, 12), [110, 194]);
+balloon(6, F(56.4, 11.7), [140, 194]);
+balloon(7, F(55.8, 10.4), [153, 202]);
+balloon(5, F(-55.8, 12.8), [22, 204]);
+balloon(8, F(-55.8, 8.35), [22, 214]);
+balloon(2, F(-47, -6), [22, 226]);
+
+// ===================== TOP VIEW =====================
+line(TV(0, 6), TV(0, -150), "c");
+[-1, 1].forEach(m => {
+  rect(TV, m * 3.5, -.7, m * 55.5, .7, "kf");                          // rim + lens edge
+  rect(TV, m * 53.3, -2.8, m * 58.3, 1.6, "kf", 1.2);                  // end piece
+  rect(TV, m * 54.2, -4.8, m * 58.2, -2.8, "kf", .4);                  // hinge
+  const xi = m * (TX - 2.3), xo = m * (TX + 2.3);                       // arm
+  const [a, b] = TV(xi, -4.6), [c] = TV(xo, -4.6), tip = TV(m * TX, -146.1);
+  el("path", { d: `M${r2(a)} ${r2(b)}L${r2(a)} ${r2(tip[1] + 2.3)}A2.3 2.3 0 0 ${m > 0 ? 0 : 1} ${r2(c)} ${r2(tip[1] + 2.3)}L${r2(c)} ${r2(b)}`, class: "kf" });
+  rect(TV, m * (TX - .8), armZ(19.25), m * (TX + .8), armZ(24.75), "kf", .3);   // button on top
+  ell(TV, m * 6.2, -4, 1.1, 1.9, "h");                                 // nose pad (under the bridge)
+});
+rect(TV, -5.15, -.55, 5.15, .55, "kf");                                 // bridge
+rect(TV, -7, -.45, 7, .45, "kf", .3);                                   // brow bar
+// hidden internals
+rect(TV, 54.5, armZ(25), 57.5, armZ(76), "h");                          // battery L
+rect(TV, -54.5, armZ(47), -57.5, armZ(76), "h");                        // battery R
+rect(TV, 56.5, armZ(3), 57.3, armZ(23), "h");                           // power board
+rect(TV, -56.5, armZ(15), -57.3, armZ(45), "h");                        // main board
+rect(TV, -54.5, 2.5, -57.5, -11.5, "h");                                // display engine
+rect(TV, 53.8, -2.55, 57.8, .95, "h");                                  // camera
+[-1, 1].forEach(m => rect(TV, m * 54.1, armZ(80), m * 55.3, armZ(84), "h"));   // bone-conduction speakers
+// dimensions
+dimV(...TV(58.5, -4.6), ...TV(58.5, -146.1), FX + 66, "141  (arm, from hinge)");
+dimV(...TV(58.5, 1.6), ...TV(58.5, -146.1), FX + 74, "147.7  (overall depth)");
+dimH(...TV(-53.9, -125), ...TV(53.9, -125), TY - 125, "107.8  (inside, between arms)");
+dimV(...TV(-58.5, -4.6), ...TV(-58.5, armZ(22)), FX - 64, "22");
+txt(FX - 66.5, TV(0, armZ(11))[1] + 6.5, "to button", "vs", "middle", -90);
+// view A arrow (looking at the right arm from the outside)
+el("line", { x1: 16, y1: r2(TV(0, -70)[1]), x2: 28.5, y2: r2(TV(0, -70)[1]), class: "d", "marker-end": "url(#ar)" }).setAttribute("stroke-width", ".3");
+txt(16, TV(0, -70)[1] - 1.5, "A", "vt");
+txt(26, 22, "TOP VIEW", "vt"); txt(26, 25.4, "Scale 1:1 · hidden parts dashed", "vs");
+balloon(9, TV(57.6, -3.8), [170, TY - 8]);
+balloon(10, TV(58.5, -60), [170, TY - 60]);
+
+// ===================== SIDE VIEW (wearer's left) =====================
+function armProfile(P) {
+  const p = (u, v) => P(-4.6 - u * 10, 10.5 + v * 10);
+  return `M${pts([p(0, .4)])}L${pts([p(10, .36)])}Q${pts([p(12.5, .31), p(13.93, -.99)])}Q${pts([p(14.21, -1.26), p(13.88, -1.31)])}Q${pts([p(12.4, -.18), p(10, -.32)])}L${pts([p(0, -.36)])}Z`;
+}
+line(S(6, 0), S(-150, 0), "c");
+el("path", { d: armProfile(S), class: "kf" });
+rect(S, -22.1, 10.1, -7.1, 11.1, "t2", .3);                            // trim plate
+rect(S, -4.8, 8.2, -2.8, 13.2, "kf", .4);                              // hinge
+rect(S, -2.8, 8.3, 1.6, 14.1, "kf", 1.2);                              // end piece
+rect(S, -.7, -15.6, .7, 18, "kf", .5);                                 // rim edge
+ell(S, -4, -4.2, 1.9, 2.5, "t2");                                      // nose pad
+rect(S, armZ(19.25), 14.2, armZ(24.75), 15.0, "kf", .25);              // shade button
+// hidden
+rect(S, armZ(3), 8, armZ(23), 13, "h");                                // power board
+rect(S, armZ(25), 8, armZ(76), 13, "h");                               // battery L
+rect(S, -2.55, 9.2, .95, 13.2, "h");                                   // camera module
+circ(S, armZ(82), 10.5, 2, "h");                                       // bone-conduction speaker
+[-2.2, 2.2].forEach(d => circ(S, armZ(93) + d, 10.6, .6, "h"));        // charging contacts (inner face)
+// section line B-B through the left battery
+const bz = armZ(50);
+line(S(bz, 19), S(bz, 4), "cut");
+[19, 4].forEach(y => { el("line", { x1: r2(S(bz, y)[0] + 3.5), y1: r2(S(bz, y)[1]), x2: r2(S(bz, y)[0] + .3), y2: r2(S(bz, y)[1]), class: "d", "marker-end": "url(#ar)" }).setAttribute("stroke-width", ".3"); });
+txt(S(bz, 19)[0] + 4.2, S(bz, 19)[1] + 1, "B", "vt"); txt(S(bz, 4)[0] + 4.2, S(bz, 4)[1] + 1, "B", "vt");
+// dimensions
+dimH(...S(-4.6, 14.6), ...S(-104.6, 14.3), FY - 22, "100  (straight, then the ear bend)");
+dimH(...S(1.6, -15.6), ...S(-146.1, -2.6), FY + 28, "147.7");
+dimV(...S(-146.3, 14.0), ...S(-146.3, -2.6), SX + 151, "16.6  drop");
+txt(SX - 2, FY + 38, "SIDE VIEW", "vt"); txt(SX - 2, FY + 41.4, "Scale 1:1 · seen from the wearer's left", "vs");
+balloon(12, S(armZ(22), 15), [S(armZ(22), 0)[0], 194]);
+balloon(15, S(armZ(13), 8.2), [S(armZ(13), 0)[0], 238]);
+balloon(16, S(armZ(62), 8.2), [S(armZ(62), 0)[0], 238]);
+balloon(18, S(armZ(82), 8.6), [S(armZ(82), 0)[0], 238]);
+balloon(19, S(armZ(93), 10), [S(armZ(93), 0)[0] + 11, 238]);
+balloon(20, S(-4, -6.6), [S(10, 0)[0], 238]);
+
+// ===================== VIEW A: wearer's right arm, outer face =====================
+el("path", { d: armProfile((z, y) => A(z, y)), class: "kf" });
+rect(A, -22.1, 10.1, -7.1, 11.1, "t2", .3);
+rect(A, -4.8, 8.2, -2.8, 13.2, "kf", .4);
+rect(A, -2.8, 8.3, 1.6, 14.1, "kf", 1.2);
+rect(A, -.7, -15.6, .7, 18, "kf", .5);
+rect(A, armZ(19.25), 14.2, armZ(24.75), 15.0, "kf", .25);              // HUD button
+rect(A, armZ(23), 9.3, armZ(49), 11.9, "strip", .4);                   // touch strip
+rect(A, armZ(15), 8, armZ(45), 13, "h");                               // main board
+rect(A, armZ(47), 8, armZ(76), 13, "h");                               // battery R
+rect(A, 2.5, 8.5, -11.5, 13.1, "h");                                   // display engine
+circ(A, armZ(82), 10.5, 2, "h");
+dimH(...A(armZ(23), 12), ...A(armZ(49), 12), AY - 18, "26  touch strip");
+dimH(...A(-4.6, 15), ...A(armZ(22), 15), AY - 18, "22");
+txt(190, 44, "VIEW A", "vt"); txt(190, 47.4, "Scale 1:1 · wearer's right arm, outer face (front is on the right)", "vs");
+balloon(11, A(armZ(22), 15), [A(armZ(22), 0)[0] - 9, 53]);
+balloon(13, A(armZ(40), 9.4), [A(armZ(40), 0)[0], 98]);
+balloon(14, A(armZ(30), 8.1), [A(armZ(30), 0)[0] + 7, 98]);
+balloon(17, A(armZ(65), 8.1), [A(armZ(65), 0)[0], 98]);
+balloon(5, A(-6, 8.6), [A(-6, 0)[0], 98]);
+
+// ===================== SECTION B-B (5:1) =====================
+{
+  const k = 5, cx = 222, cy = 140;
+  const B = (x, y) => [cx + x * k, cy - y * k];        // x across the arm (+ = outside), y up, mm
+  const rr = (x1, y1, x2, y2, r) => {                  // rounded-rect path
+    const [a, b] = B(x1, y2), [c, d] = B(x2, y1), R = r * k;
+    return `M${r2(a + R)} ${r2(b)}H${r2(c - R)}A${R} ${R} 0 0 1 ${r2(c)} ${r2(b + R)}V${r2(d - R)}A${R} ${R} 0 0 1 ${r2(c - R)} ${r2(d)}H${r2(a + R)}A${R} ${R} 0 0 1 ${r2(a)} ${r2(d - R)}V${r2(b + R)}A${R} ${R} 0 0 1 ${r2(a + R)} ${r2(b)}Z`;
+  };
+  el("path", { d: rr(-2.3, -3.6, 2.3, 3.6, .7) + rr(-1.7, -3, 1.7, 3, .3), class: "sec" });
+  el("path", { d: rr(-1.7, -2.5, 1.3, 2.5, .25), class: "bat" });
+  line(B(-3.4, 0), B(3.4, 0), "c"); line(B(0, -4.4), B(0, 4.4), "c");
+  dimH(...B(-2.3, -3.6), ...B(2.3, -3.6), cy + 3.6 * k + 6, "4.6");
+  dimV(...B(2.3, 3.6), ...B(2.3, -3.6), cx + 2.3 * k + 7, "7.2");
+  dimV(...B(-1.7, 2.5), ...B(-1.7, -2.5), cx - 2.3 * k - 6, "5");
+  dimH(...B(-1.7, 2.5), ...B(1.3, 2.5), cy - 3.6 * k - 5, "3");
+  txt(cx + 2.3 * k + 11, cy - 6, "Shell: ~0.6 mm wall", "vs");
+  txt(cx + 2.3 * k + 11, cy - 3, "Inside room: 3.4 × 6", "vs");
+  txt(cx + 2.3 * k + 11, cy, "Battery: 3 × 5 (hatched)", "vs");
+  txt(cx + 2.3 * k + 11, cy + 3, "Outside of head →", "vs");
+  balloon(16, B(-.2, -1.2), [cx - 2.3 * k - 13, cy + 10]);
+  txt(cx - 20, 104, "SECTION B–B", "vt"); txt(cx - 20, 107.4,"Scale 5:1 · through the left arm", "vs");
+}
+
+// ===================== DETAIL C: camera end piece (5:1) =====================
+{
+  const k = 5, cx = 300, cy = 142;
+  const D = (x, y) => [cx + x * k, cy - y * k];
+  const [a, b] = D(-2.5, 2.9), [c, d] = D(2.5, -2.9);
+  el("rect", { x: r2(a), y: r2(b), width: r2(c - a), height: r2(d - b), rx: 6, class: "kf" });
+  el("circle", { cx, cy, r: 1.05 * k, class: "k" });
+  el("circle", { cx, cy, r: .5 * k, class: "k" }).setAttribute("fill", "#222");
+  el("circle", { cx, cy: r2(cy + .78 * k), r: .28 * k, class: "t2" });
+  line(D(-3.6, 0), D(3.6, 0), "c"); line(D(0, -3.8), D(0, 3.8), "c");
+  dimH(...D(-2.5, 2.9), ...D(2.5, 2.9), cy - 2.9 * k - 5, "5");
+  dimV(...D(2.5, 2.9), ...D(2.5, -2.9), cx + 2.5 * k + 6, "5.8");
+  balloon(6, D(.35, .35), [cx - 2.5 * k - 10, cy - 8]);
+  balloon(7, D(0, -.78), [cx - 2.5 * k - 10, cy + 8]);
+  txt(cx + 2.5 * k + 10, cy - 1.5, "Ø1 camera opening", "vs");
+  txt(cx + 2.5 * k + 10, cy + 1.5, "Ø2.1 screw-head ring", "vs");
+  txt(cx - 18, 104, "DETAIL C", "vt"); txt(cx - 18, 107.4,"Scale 5:1 · left end piece, front", "vs");
+}
+
+// ===================== PARTS LIST =====================
+const PARTS = [
+  ["Front frame", "Thin metal wire rims, double bridge", 1],
+  ["Lens", "Gradient tint, photochromic, anti-glare", 2],
+  ["Sun-shade film", "Liquid-crystal dimming film in each lens", 2],
+  ["HUD waveguide", "Right lens, 17 × 10 mm display area", 1],
+  ["Display engine", "Micro-OLED projector, right end piece", 1],
+  ["Camera", "~4 × 4 mm module, Ø1 mm opening", 1],
+  ["Camera-on LED", "0402 LED in the left screw head", 1],
+  ["Microphone", "MEMS, under each end piece", 2],
+  ["Hinge", "4 × 5 × 2 mm, flex cable passes through", 2],
+  ["Arm (temple)", "7.2 × 4.6 mm section", 2],
+  ["HUD button", "Tactile switch, right arm top: HUD + AI off", 1],
+  ["Shade button", "Tactile switch, left arm top: sun shade", 1],
+  ["Touch strip", "Capacitive, right arm outer face", 1],
+  ["Main board", "nRF5340, 5 × 30 mm, right arm", 1],
+  ["Power board", "Charger, battery gauge, audio amp", 1],
+  ["Battery, left", "LiPo 3 × 5 × 51 mm, ~80 mAh", 1],
+  ["Battery, right", "LiPo 3 × 5 × 29 mm, ~45 mAh", 1],
+  ["Bone-conduction speaker", "Low-leak, inner face near the ear", 2],
+  ["Charging contacts", "Magnetic 2-pin, left arm inner face", 1],
+  ["Nose pad", "Soft silicone", 2]
+];
+{
+  const x0 = 343, x1 = 410, y0 = 12, rh = 7.4;
+  el("rect", { x: x0, y: y0, width: x1 - x0, height: 6 + rh * PARTS.length, class: "t2" });
+  txt(x0 + 2, y0 + 4.2, "PARTS", "pn"); txt(x1 - 2, y0 + 4.2, "QTY", "pn", "end");
+  line([x0, y0 + 6], [x1, y0 + 6], "t2");
+  PARTS.forEach(([n, s, q], i) => {
+    const y = y0 + 6 + rh * i;
+    if (i) line([x0, y], [x1, y], "e");
+    txt(x0 + 3.2, y + 3.2, String(i + 1), "pn", "middle");
+    txt(x0 + 7, y + 3.1, n, "pn"); txt(x0 + 7, y + 6, s, "ps");
+    txt(x1 - 2, y + 3.1, String(q), "pn", "end");
+  });
+  line([x0 + 6, y0 + 6], [x0 + 6, y0 + 6 + rh * PARTS.length], "e");
+
+  // notes
+  const NOTES = [
+    "NOTES",
+    "1. All dimensions in mm, from the HALO 3D model.",
+    "2. Third-angle projection. Hidden parts are dashed.",
+    "3. Frame size 52 □ 7 – 141 (lens, bridge, arm).",
+    "4. Fit check before tooling: the 7 mm bridge and",
+    "    108 mm between the arms are smaller than",
+    "    typical adult frames (16–20 mm bridge, about",
+    "    135–145 mm between the arms). Scale the front",
+    "    to fit a real head.",
+    "5. Arms drawn parallel. A real frame splays them",
+    "    slightly outwards to grip the head.",
+    "6. This is the product design. The Stage 1",
+    "    prototype is built differently (BUILD_STAGE1.md).",
+    "7. Print on A3 at 100% for true size (1:1)."
+  ];
+  NOTES.forEach((n, i) => {
+    const indent = n.startsWith("    ");
+    txt(x0 + (indent ? 2.6 : 0), y0 + 10 + rh * PARTS.length + 4.2 + i * 3.1, n.trim(), i ? "nt" : "pn");
+  });
+}
+
+// ===================== TITLE BLOCK =====================
+{
+  const x0 = 250, y0 = 256, x1 = 410, y1 = 287;
+  el("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0, class: "k" });
+  line([x0, y0 + 13], [x1, y0 + 13], "t2");
+  txt(x0 + 3, y0 + 6.4, "HALO SMART GLASSES", "big");
+  txt(x0 + 3, y0 + 10.8, "General arrangement · product design", "nt");
+  const cells = [["DRAWING NO.", "HALO-GA-001"], ["REV", "A"], ["SCALE", "1:1 (A3)"], ["UNITS", "mm"], ["DATE", "2026-11-30"], ["SHEET", "1 of 1"]];
+  const w = (x1 - x0 - 30) / 3;
+  cells.forEach(([k, v], i) => {
+    const cx = x0 + (i % 3) * w, cy = y0 + 13 + Math.floor(i / 3) * 9;
+    el("rect", { x: r2(cx), y: cy, width: r2(w), height: 9, class: "t2" });
+    txt(cx + 1.5, cy + 3, k, "tb"); txt(cx + 1.5, cy + 7.4, v, "tbv");
+  });
+  // third-angle projection symbol
+  const px = x1 - 30;
+  el("rect", { x: px, y: y0 + 13, width: 30, height: 18, class: "t2" });
+  txt(px + 15, y0 + 16.4, "THIRD ANGLE", "tb", "middle");
+  el("path", { d: `M${px + 4} ${y0 + 20}L${px + 13} ${y0 + 21.8}L${px + 13} ${y0 + 27.2}L${px + 4} ${y0 + 29}Z`, class: "k" });
+  el("circle", { cx: px + 22, cy: y0 + 24.5, r: 4.5, class: "k" });
+  el("circle", { cx: px + 22, cy: y0 + 24.5, r: 2.7, class: "k" });
+  line([px + 2, y0 + 24.5], [px + 28.5, y0 + 24.5], "c"); line([px + 22, y0 + 19.2], [px + 22, y0 + 29.8], "c");
+}
+
+// ---------- buttons ----------
+document.getElementById("print").onclick = () => print();
+document.getElementById("save").onclick = () => {
+  const s = new XMLSerializer().serializeToString(svg);
+  const css = [...document.styleSheets[0].cssRules].map(r => r.cssText).filter(t => t.startsWith("#sheet")).join("\n");
+  const out = s.replace("<defs>", `<defs><style>${css}</style>`);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([out], { type: "image/svg+xml" }));
+  a.download = "HALO-GA-001.svg"; a.click();
+};
+</script>
+</body>
+</html>
