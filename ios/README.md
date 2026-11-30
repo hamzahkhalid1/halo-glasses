@@ -36,46 +36,20 @@ It works with both glasses firmwares: `halo_stage1` (camera, display, touch) and
 
 ---
 
-## 1. Get the code
+## 1. Get the code and open it
 
 1. Go to https://github.com/hamzahkhalid1/halo-glasses
 2. Click **Code → Download ZIP** and unzip it.
-3. The app files are in `ios/HALO/`. There are 18 `.swift` files.
+3. Open the `ios` folder and double-click **`HALO.xcodeproj`**. Xcode opens with everything already set up: all the files, iOS 26, the privacy messages and the background modes.
 
-## 2. Create the Xcode project
+## 2. Pick your Apple ID (one click)
 
-1. Open Xcode → **File → New → Project...** → **iOS** → **App** → Next.
-2. Fill in:
-   - **Product Name:** `HALO`
-   - **Team:** your Apple ID. If it isn't listed, add it in Xcode → Settings → Accounts.
-   - **Organization Identifier:** e.g. `com.yourname`
-   - **Interface:** SwiftUI · **Language:** Swift · **Testing System:** None · **Storage:** None
-3. Save it anywhere.
+1. Click the blue **HALO** at the top of the left sidebar, then the **HALO** target, then **Signing & Capabilities**.
+2. Next to **Team**, choose your Apple ID. If it isn't listed, add it in Xcode → Settings → Accounts.
 
-## 3. Add the HALO files
+That's all the setup. The project is checked by a build on GitHub's Macs every time the code changes, so it should compile with no errors.
 
-1. In the left sidebar, select `ContentView.swift` and the `...App.swift` file Xcode made. Right-click → **Delete** → **Move to Trash**.
-2. Drag all 18 files from `ios/HALO/` into the yellow **HALO** folder in the sidebar.
-3. In the dialog, choose **Copy files to destination** and tick the **HALO** target. Click Finish.
-
-## 4. Settings
-
-Click the blue **HALO** project at the top of the sidebar, then the **HALO** target.
-
-1. **General → Minimum Deployments:** set iOS to **26.0**.
-2. **Info** tab: hover over any row, click **+**, and add these five keys (start typing "Privacy" to find them):
-
-   | Key | Value |
-   |---|---|
-   | Privacy - Bluetooth Always Usage Description | HALO connects to your glasses over Bluetooth. |
-   | Privacy - Microphone Usage Description | HALO listens while you hold the talk button. |
-   | Privacy - Speech Recognition Usage Description | HALO turns your voice into text on this iPhone. |
-   | Privacy - Location When In Use Usage Description | HALO uses your location for turn-by-turn directions. It stays on this iPhone. |
-   | Privacy - Reminders Full Access Usage Description | HALO saves your quick notes and reminders to Reminders. |
-
-3. Optional: under **Signing & Capabilities**, click **+ Capability → Background Modes** and tick **Uses Bluetooth LE accessories** (keeps the glasses linked while the screen is locked) and **Location updates** (keeps directions going while the screen is locked).
-
-## 5. Run it on your iPhone
+## 3. Run it on your iPhone
 
 1. Plug your iPhone into the Mac and unlock it. Tap **Trust** if asked.
 2. On the iPhone, turn on **Settings → Privacy & Security → Developer Mode**. The iPhone restarts. The option appears after the first time you connect it to Xcode.
@@ -83,11 +57,11 @@ Click the blue **HALO** project at the top of the sidebar, then the **HALO** tar
 4. The first time, the iPhone may block the app. Go to **Settings → General → VPN & Device Management**, tap your Apple ID, and choose **Trust**. Then press Run again.
 5. Allow Bluetooth, the microphone and speech recognition when the app asks.
 
-## 6. Turn on Apple Intelligence
+## 4. Turn on Apple Intelligence
 
 On the iPhone: **Settings → Apple Intelligence & Siri** → turn it on. It downloads its model in the background, which can take a while. The app's **Settings** tab shows when it's ready; tap **Check again** to refresh.
 
-## 7. Optional: recognition packs and translation
+## 5. Optional: recognition packs and translation
 
 In the app's **Settings** tab:
 
@@ -105,7 +79,7 @@ In the app's **Settings** tab:
 - **Calories** are typical values for one normal serving, so treat them as estimates.
 - For sharper text reading, upload the latest glasses firmware (it adds the 800x600 snapshot). Older firmware still works, just less sharp.
 
-## 8. Use it
+## 6. Use it
 
 - **Live tab:** tap **Connect glasses**. The ring spins while it links, the camera feed appears, and a scan line sweeps once.
 - **Glasses touch pad:**
@@ -135,9 +109,10 @@ In the app's **Settings** tab:
 
 | Problem | Fix |
 |---|---|
-| Red build errors in Xcode | This code was written on a Windows PC and **hasn't been compiled yet**, so a few small errors are possible. Copy the red error text and send it to Claude; it's usually a one-line fix. |
+| Red build errors in Xcode | The code builds cleanly on GitHub with Xcode 26.6. If you see errors, update Xcode, then copy the red error text and send it to Claude. |
+| "Signing requires a development team" | Pick your Apple ID under Signing & Capabilities → Team (step 2). |
 | "Cannot find 'LanguageModelSession' in scope" | Minimum Deployments must be **iOS 26.0**, and you need Xcode 26 or newer. |
-| App crashes when connecting or talking | One of the three Privacy keys in step 4 is missing or misspelled. |
+| App crashes when connecting or talking | Make sure you opened `HALO.xcodeproj` from the download, not a project you made yourself (it has the privacy messages built in). |
 | Status stays "Searching" | Make sure the glasses are powered and their OLED says "waiting for phone". Close HALO Link in Bluefy, because only one app can connect at a time. |
 | No pairing pop-up, so no notifications | Upload the latest glasses firmware. Then on the iPhone: Settings → Bluetooth → ⓘ next to HALO → Forget This Device, and connect again from the app. |
 | "Apple Intelligence not available" | Check the iPhone model and that Apple Intelligence is on and finished downloading. Built-in answers still work. |
