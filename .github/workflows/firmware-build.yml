@@ -23,5 +23,7 @@ jobs:
           arduino-cli lib install --git-url https://github.com/earlephilhower/ESP8266SAM.git
       - name: Compile Stage 1
         run: arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32S3:PSRAM=opi firmware/halo_stage1
+      - name: Compile Stage 1 for ESP32-CAM
+        run: arduino-cli compile --fqbn esp32:esp32:esp32cam firmware/halo_stage1
       - name: Compile Stage 1b
         run: arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32S3:PSRAM=opi firmware/halo_stage1b

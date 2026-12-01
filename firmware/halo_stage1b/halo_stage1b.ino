@@ -45,6 +45,10 @@
 */
 
 #include <Arduino.h>
+#if !defined(CONFIG_IDF_TARGET_ESP32S3)
+#error "Stage 1b needs the XIAO ESP32S3 Sense (it uses the XIAO's microphone). On an ESP32-CAM, use halo_stage1."
+#endif
+
 #include <Wire.h>
 #include <U8g2lib.h>
 #include "esp_camera.h"

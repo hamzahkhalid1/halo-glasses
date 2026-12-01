@@ -1,5 +1,6 @@
 /*
-  HALO Stage 1 firmware: Seeed XIAO ESP32S3 Sense
+  HALO Stage 1 firmware: Seeed XIAO ESP32S3 Sense or ESP32-CAM (AI Thinker type)
+  The code detects the board by itself: just pick the right board in Tools > Board.
 
   What it does
   - Camera: takes a small JPEG (320x240) whenever the phone asks, and sends it over Bluetooth.
@@ -14,13 +15,16 @@
     for 6 seconds. The first time, the iPhone asks to pair and to share notifications: tap Pair and Allow.
 
   Arduino IDE setup (see BUILD_STAGE1.md for the full steps)
-  - Board package: "esp32" by Espressif (4.x). Board: "XIAO_ESP32S3".
-  - Tools > PSRAM: "OPI PSRAM"   (the camera needs it)
-  - Library: "U8g2" by olikraus
+  - Board package: "esp32" by Espressif (4.x). Library: "U8g2" by olikraus
+  - XIAO:      Board "XIAO_ESP32S3", Tools > PSRAM: "OPI PSRAM"   (the camera needs it)
+  - ESP32-CAM: Board "AI Thinker ESP32-CAM"                       (PSRAM is on already)
 
-  Wiring
+  Wiring, XIAO ESP32S3 Sense
   - OLED  SDA -> D4 (GPIO5), SCL -> D5 (GPIO6), VCC -> 3V3, GND -> GND
   - TTP223 OUT -> D1 (GPIO2), VCC -> 3V3, GND -> GND
+  Wiring, ESP32-CAM (no SD card in the slot: the display uses its pins)
+  - OLED  SDA -> IO14, SCL -> IO15, VCC -> 3V3, GND -> GND
+  - TTP223 OUT -> IO13, VCC -> 3V3, GND -> GND
 */
 
 #include <Arduino.h>
@@ -43,7 +47,20 @@ U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
 const uint8_t *FONT = u8g2_font_6x10_tf; const int CHAR_W = 6, LINE_H = 10, COLS = 21, ROWS = 6;
 #endif
 
-const int TOUCH_PIN = 2;   // D1
+// ---------- board pins (picked automatically) ----------
+#if defined(CONFIG_IDF_TARGET_ESP32S3)          // Seeed XIAO ESP32S3 Sense
+#define BOARD_NAME "XIAO"
+const int TOUCH_PIN = 2;                        // D1
+const int I2C_SDA = 5, I2C_SCL = 6;             // D4, D5
+#elif defined(CONFIG_IDF_TARGET_ESP32)          // ESP32-CAM (AI Thinker type)
+#define BOARD_ESP32CAM
+#define BOARD_NAME "ESP32-CAM"
+const int TOUCH_PIN = 13;                       // IO13
+const int I2C_SDA = 14, I2C_SCL = 15;           // IO14, IO15 (SD card pins: leave the slot empty)
+const int FLASH_LED = 4;                        // the bright white LED: kept off
+#else
+#error "HALO supports the XIAO ESP32S3 Sense and the ESP32-CAM. Check Tools > Board."
+#endif
 
 // ---------- Bluetooth: must match link.html ----------
 static const BLEUUID SVC_UUID  ("7a1f0001-3c2b-4d8e-9a10-48414c4f0000");
@@ -67,14 +84,21 @@ const uint32_t SLEEP_AFTER_MS = 45000;          // completely still this long = 
 uint32_t fallUntil = 0;
 SemaphoreHandle_t i2cLock = nullptr;            // display and motion sensor share the I2C wires
 
-// ---------- camera (XIAO ESP32S3 Sense pin map) ----------
+// ---------- camera ----------
 bool startCamera() {
   camera_config_t c = {};
   c.ledc_channel = LEDC_CHANNEL_0;  c.ledc_timer = LEDC_TIMER_0;
+#ifdef BOARD_ESP32CAM                     // AI Thinker ESP32-CAM pin map
+  c.pin_d0 = 5;  c.pin_d1 = 18; c.pin_d2 = 19; c.pin_d3 = 21;
+  c.pin_d4 = 36; c.pin_d5 = 39; c.pin_d6 = 34; c.pin_d7 = 35;
+  c.pin_xclk = 0; c.pin_pclk = 22; c.pin_vsync = 25; c.pin_href = 23;
+  c.pin_sccb_sda = 26; c.pin_sccb_scl = 27; c.pin_pwdn = 32; c.pin_reset = -1;
+#else                                     // XIAO ESP32S3 Sense pin map
   c.pin_d0 = 15; c.pin_d1 = 17; c.pin_d2 = 18; c.pin_d3 = 16;
   c.pin_d4 = 14; c.pin_d5 = 12; c.pin_d6 = 11; c.pin_d7 = 48;
   c.pin_xclk = 10; c.pin_pclk = 13; c.pin_vsync = 38; c.pin_href = 47;
   c.pin_sccb_sda = 40; c.pin_sccb_scl = 39; c.pin_pwdn = -1; c.pin_reset = -1;
+#endif
   c.xclk_freq_hz = 20000000;
   c.pixel_format = PIXFORMAT_JPEG;
   c.frame_size = FRAMESIZE_SVGA;      // buffer sized for the 800x600 "sharp" frame used for reading text
@@ -205,13 +229,21 @@ void wakeUp() {
 
 void setup() {
   Serial.begin(115200);
+#ifdef BOARD_ESP32CAM
+  pinMode(FLASH_LED, OUTPUT); digitalWrite(FLASH_LED, LOW);   // no flash, ever
+#endif
   pinMode(TOUCH_PIN, INPUT);
   i2cLock = xSemaphoreCreateMutex();
+  Wire.setPins(I2C_SDA, I2C_SCL);         // the display (and motion sensor) wires
   oled.begin();
   drawText("HALO\nstarting...");
   Serial.println(motion::begin(i2cLock) ? "Fall detection on" : "No motion sensor: fall detection off");
 
+#ifdef BOARD_ESP32CAM
+  if (!startCamera()) { drawText("Camera error\nCheck the ribbon\nand 5V power"); Serial.println("Camera init failed"); }
+#else
   if (!startCamera()) { drawText("Camera error\nCheck PSRAM:\nOPI PSRAM"); Serial.println("Camera init failed"); }
+#endif
 
   BLE.begin("HALO");
   BLE.setMTU(517);
@@ -253,7 +285,7 @@ void setup() {
   adv.addServiceUUID(SVC_UUID);
   adv.start();
   drawText(shownText);
-  Serial.println("HALO ready, advertising as \"HALO\"");
+  Serial.println("HALO ready on " BOARD_NAME ", advertising as \"HALO\"");
 }
 
 void loop() {
