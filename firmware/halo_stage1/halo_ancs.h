@@ -12,6 +12,19 @@
 
 #pragma once
 #include <Arduino.h>
+
+#if !__has_include(<host/ble_hs.h>)
+// This board's Bluetooth runs on a different stack (e.g. the ESP32-CAM), so iPhone
+// notifications are off. Everything else works. The XIAO ESP32S3 Sense supports them.
+namespace ancs {
+volatile bool pending = false, linked = false;
+char app[24] = "", title[40] = "", message[100] = "";
+uint8_t category = 0;
+void setup() {}
+void begin(uint16_t) {}
+}
+#else
+
 #include <host/ble_hs.h>
 #include <host/ble_gap.h>
 #include <host/ble_gatt.h>
@@ -183,3 +196,5 @@ void begin(uint16_t connHandle) {
 }
 
 }  // namespace ancs
+
+#endif  // NimBLE available
