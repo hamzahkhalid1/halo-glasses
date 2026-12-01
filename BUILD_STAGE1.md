@@ -92,6 +92,49 @@ Plug the XIAO, the OLED and the touch pad into the breadboard, then connect:
 
 ---
 
+## 4b. Using an ESP32-CAM instead of the XIAO
+
+The same `halo_stage1` code runs on an ESP32-CAM (AI Thinker type, e.g. Meshnology). It finds out which board it's on by itself, so there's nothing to edit.
+
+**What works:** camera, display, tap and hold, sharp frames for reading text, fall detection and auto sleep (with the motion sensor).
+**What doesn't:** iPhone notifications on the display (the older chip's Bluetooth can't do them), and Stage 1b voice (the ESP32-CAM has no microphone).
+
+**You need:** the ESP32-CAM, its USB board (the small "ESP32-CAM-MB" it usually comes with) and a USB **data** cable that fits the MB board. Many MB boards use **micro-USB**, not USB-C.
+
+### Upload the code (ESP32-CAM sitting on the MB board)
+
+1. Leave the **microSD slot empty**: the display uses its pins.
+2. Push the ESP32-CAM into the MB board (camera facing up, the pin labels matching), and plug the MB into your Mac.
+3. Open `firmware/halo_stage1/halo_stage1.ino`. In **Tools**, set **Board: AI Thinker ESP32-CAM** and the **Port** that appears.
+4. Click **Upload**. If it says *"Failed to connect"*: hold the **IO0** button on the MB board, press and release **RST** on the ESP32-CAM, release IO0, and click Upload again.
+5. When it says *"Hard resetting"*, press **RST** once.
+
+### Wire it (ESP32-CAM in the breadboard)
+
+The MB board covers the pins, so for wiring, move the ESP32-CAM into the breadboard **across the middle gap**, and power it from the MB with four jumper wires:
+
+| From | To (ESP32-CAM pin) |
+|---|---|
+| MB socket **5V** | **5V** |
+| MB socket **GND** | **GND** |
+| MB socket **U0T** | **U0T** (only for messages in the Serial Monitor) |
+| MB socket **U0R** | **U0R** (same) |
+| OLED **VCC** | **3V3** |
+| OLED **GND** | **GND** |
+| OLED **SDA** | **IO14** |
+| OLED **SCL** | **IO15** |
+| Touch pad **VCC** | **3V3** |
+| Touch pad **GND** | **GND** |
+| Touch pad **I/O** | **IO13** |
+
+- Feed the ESP32-CAM **5V** on its 5V pin. Its 3V3 pin then powers the OLED and touch pad.
+- The camera and Bluetooth together draw a lot of current. If it keeps restarting (*"Brownout detector was triggered"* in the Serial Monitor), plug the MB straight into the Mac, not into a hub.
+- To upload new code later, move the ESP32-CAM back onto the MB board.
+
+The bright white flash LED stays off: the code turns it off at start-up.
+
+---
+
 ## 5. Connect your iPhone
 
 1. Open https://hamzahkhalid1.github.io/halo-glasses/link.html in **Bluefy**.
