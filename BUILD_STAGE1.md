@@ -334,6 +334,29 @@ It shares the display's two data wires, so it needs no new pins:
 - Fall detection keeps working in plain-glasses mode (right arm button), and it shows even when the HUD is off.
 - **Auto sleep** uses the same sensor. Put the glasses down on a table: after 45 seconds the display shows "zz sleeping" and goes dark, and the camera turns off. Pick them up and they wake within a second. On your head they never fall asleep, because a head is never perfectly still.
 - In the finished product, the motion sensor is a tiny chip on the main board instead of a separate board.
+## Using an ESP32-S3 camera board instead of the XIAO
+
+Stage 1 (`halo_stage1`) also runs on the generic ESP32-S3 camera board: 16 MB flash, 8 MB PSRAM, a **GC2145** camera, and a CH340 USB chip. Stage 1b needs the XIAO's built-in mic, so it is XIAO-only for now.
+
+1. Open `firmware/halo_stage1/halo_stage1.ino`. There's nothing to edit: the code picks this board's pins when you choose the board below.
+2. In **Tools**, set **Board:** ESP32S3 Dev Module, **PSRAM:** OPI PSRAM, **Flash Size:** 16MB, and **Partition Scheme:** 16M Flash (3MB APP/9.9MB FATFS). Then upload.
+3. Wire the display and touch pad:
+
+| From | To |
+|---|---|
+| OLED **SDA** | **GPIO1** |
+| OLED **SCL** | **GPIO2** |
+| Touch pad **I/O** | **GPIO4** |
+| VCC / GND | **3V3** / **GND** |
+
+The motion sensor (section 13) goes on GPIO1/GPIO2 with the display.
+
+- Don't use GPIO 5, 14, 15, 17, 18, 21, 38–42, 45, 47 or 48. The camera uses them.
+- Don't use GPIO 10–13 either. They're held high on the board, probably by the microSD slot.
+- The GC2145 can't make JPEGs, so the board compresses each frame itself. The firmware detects this automatically.
+- A sharp 800×600 frame takes about 5 seconds instead of 1, because the camera restarts at the larger size.
+- This board's camera pinout isn't published anywhere. It was worked out by probing; the map is in the code comments.
+
 ## Next: Stage 2
 
 - **Ready:** the native **iPhone app** with Apple's on-device AI, a natural voice and auto-reconnect. Setup steps: [ios/README.md](ios/README.md)

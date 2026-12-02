@@ -191,9 +191,12 @@ void displayPower(bool on) {
 }
 
 // ---------- Bluetooth helpers ----------
-// retry a notification briefly if the Bluetooth send queue is full
+// retry a notification if the Bluetooth send queue is full. Note: in esp32 core 4.0.0, notify(data, len)
+// always reports OK and silently drops the chunk when the queue is full; notify(connHandle, data, len)
+// reports the real result, so use that.
 bool sendNotify(BLECharacteristic &ch, const uint8_t *data, size_t len) {
-  for (int i = 0; i < 60 && connected; i++) { if (ch.notify(data, len)) return true; delay(3); }
+  for (uint32_t t0 = millis(); connected && millis() - t0 < 2000; delay(4)) if (ch.notify(connHandle, data, len)) return true;
+  if (connected) Serial.println("Bluetooth send queue stuck: data dropped");
   return false;
 }
 void notifyByte(BLECharacteristic &ch, uint8_t b) { sendNotify(ch, &b, 1); }
@@ -417,9 +420,9 @@ void setup() {
   });
   server.onMtuChanged([](BLEServer &s, const BLEConnInfo &c, uint16_t m) { mtu = m; });
   BLEService svc = server.createService(SVC_UUID);
-  frameChar = svc.createCharacteristic(FRAME_UUID, BLEProperty::Notify, BLEPermission::ReadOpen);
-  eventChar = svc.createCharacteristic(EVENT_UUID, BLEProperty::Notify, BLEPermission::ReadOpen);
-  audioChar = svc.createCharacteristic(AUDIO_UUID, BLEProperty::Notify, BLEPermission::ReadOpen);
+  frameChar = svc.createCharacteristic(FRAME_UUID, BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+  eventChar = svc.createCharacteristic(EVENT_UUID, BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+  audioChar = svc.createCharacteristic(AUDIO_UUID, BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
   ctrlChar  = svc.createCharacteristic(CTRL_UUID,  BLEProperty::Write,  BLEPermission::WriteOpen);
   textChar  = svc.createCharacteristic(TEXT_UUID,  BLEProperty::Write,  BLEPermission::WriteOpen);
   sayChar   = svc.createCharacteristic(SAY_UUID,   BLEProperty::Write,  BLEPermission::WriteOpen);

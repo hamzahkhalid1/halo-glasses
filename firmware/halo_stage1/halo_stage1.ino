@@ -1,5 +1,5 @@
 /*
-  HALO Stage 1 firmware: Seeed XIAO ESP32S3 Sense or ESP32-CAM (AI Thinker type)
+  HALO Stage 1 firmware: Seeed XIAO ESP32S3 Sense, ESP32-CAM (AI Thinker type) or ESP32-S3 camera board (GC2145)
   The code detects the board by itself: just pick the right board in Tools > Board.
 
   What it does
@@ -18,6 +18,8 @@
   - Board package: "esp32" by Espressif (4.x). Library: "U8g2" by olikraus
   - XIAO:      Board "XIAO_ESP32S3", Tools > PSRAM: "OPI PSRAM"   (the camera needs it)
   - ESP32-CAM: Board "AI Thinker ESP32-CAM"                       (PSRAM is on already)
+  - ESP32-S3 camera board (N16R8, GC2145 camera, CH340 USB): Board "ESP32S3 Dev Module",
+    PSRAM "OPI PSRAM", Flash Size "16MB", Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)"
 
   Wiring, XIAO ESP32S3 Sense
   - OLED  SDA -> D4 (GPIO5), SCL -> D5 (GPIO6), VCC -> 3V3, GND -> GND
@@ -25,12 +27,16 @@
   Wiring, ESP32-CAM (no SD card in the slot: the display uses its pins)
   - OLED  SDA -> IO14, SCL -> IO15, VCC -> 3V3, GND -> GND
   - TTP223 OUT -> IO13, VCC -> 3V3, GND -> GND
+  Wiring, ESP32-S3 camera board
+  - OLED  SDA -> GPIO1, SCL -> GPIO2, VCC -> 3V3, GND -> GND   (MPU-6050 on the same two wires)
+  - TTP223 OUT -> GPIO4, VCC -> 3V3, GND -> GND
 */
 
 #include <Arduino.h>
 #include <Wire.h>
 #include <U8g2lib.h>
 #include "esp_camera.h"
+#include "img_converters.h"   // frame2jpg: JPEG on the board for sensors without it (GC2145)
 #include <BLE.h>          // the Bluetooth library built into esp32 core 4.x
 #include "halo_ancs.h"     // iPhone notifications on the display
 #include "halo_motion.h"   // fall detection (optional MPU-6050)
@@ -47,11 +53,19 @@ U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
 const uint8_t *FONT = u8g2_font_6x10_tf; const int CHAR_W = 6, LINE_H = 10, COLS = 21, ROWS = 6;
 #endif
 
-// ---------- board pins (picked automatically) ----------
-#if defined(CONFIG_IDF_TARGET_ESP32S3)          // Seeed XIAO ESP32S3 Sense
+// ---------- board pins (picked automatically from Tools > Board) ----------
+#if defined(ARDUINO_XIAO_ESP32S3)               // Seeed XIAO ESP32S3 Sense
+#define BOARD_XIAO
 #define BOARD_NAME "XIAO"
 const int TOUCH_PIN = 2;                        // D1
 const int I2C_SDA = 5, I2C_SCL = 6;             // D4, D5
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)        // ESP32-S3 camera board (Board "ESP32S3 Dev Module")
+#define BOARD_S3CAM
+#define BOARD_NAME "ESP32-S3 camera board"
+// The camera uses GPIO 5, 14, 15, 17, 18, 21, 38-42, 45, 47, 48. GPIO 10-13 are held high on the board
+// (likely the microSD slot), so they are left alone too.
+const int TOUCH_PIN = 4;
+const int I2C_SDA = 1, I2C_SCL = 2;
 #elif defined(CONFIG_IDF_TARGET_ESP32)          // ESP32-CAM (AI Thinker type)
 #define BOARD_ESP32CAM
 #define BOARD_NAME "ESP32-CAM"
@@ -59,7 +73,7 @@ const int TOUCH_PIN = 13;                       // IO13
 const int I2C_SDA = 14, I2C_SCL = 15;           // IO14, IO15 (SD card pins: leave the slot empty)
 const int FLASH_LED = 4;                        // the bright white LED: kept off
 #else
-#error "HALO supports the XIAO ESP32S3 Sense and the ESP32-CAM. Check Tools > Board."
+#error "HALO supports the XIAO ESP32S3 Sense, the ESP32-S3 camera board and the ESP32-CAM. Check Tools > Board."
 #endif
 
 // ---------- Bluetooth: must match link.html ----------
@@ -85,30 +99,52 @@ uint32_t fallUntil = 0;
 SemaphoreHandle_t i2cLock = nullptr;            // display and motion sensor share the I2C wires
 
 // ---------- camera ----------
-bool startCamera() {
+// Sensors with built-in JPEG (OV2640, OV5640...) send JPEG directly. Sensors without it (GC2145) send raw
+// RGB565 and the board compresses each frame itself (softJpeg).
+bool softJpeg = false;
+const int SOFT_JPEG_QUALITY = 60, SOFT_JPEG_QUALITY_SHARP = 75;   // 0..100, higher = better and bigger
+
+bool startCamera(framesize_t size = FRAMESIZE_QVGA) {
   camera_config_t c = {};
   c.ledc_channel = LEDC_CHANNEL_0;  c.ledc_timer = LEDC_TIMER_0;
-#ifdef BOARD_ESP32CAM                     // AI Thinker ESP32-CAM pin map
+  c.xclk_freq_hz = 20000000;
+#if defined(BOARD_ESP32CAM)         // AI Thinker ESP32-CAM pin map
   c.pin_d0 = 5;  c.pin_d1 = 18; c.pin_d2 = 19; c.pin_d3 = 21;
   c.pin_d4 = 36; c.pin_d5 = 39; c.pin_d6 = 34; c.pin_d7 = 35;
   c.pin_xclk = 0; c.pin_pclk = 22; c.pin_vsync = 25; c.pin_href = 23;
   c.pin_sccb_sda = 26; c.pin_sccb_scl = 27; c.pin_pwdn = 32; c.pin_reset = -1;
-#else                                     // XIAO ESP32S3 Sense pin map
+#elif defined(BOARD_S3CAM)          // ESP32-S3 camera board (GC2145). Found by probing: d7..d0 = 39 41 42 5 40 14 47 45
+  c.pin_d0 = 45; c.pin_d1 = 47; c.pin_d2 = 14; c.pin_d3 = 40;
+  c.pin_d4 = 5;  c.pin_d5 = 42; c.pin_d6 = 41; c.pin_d7 = 39;
+  c.pin_xclk = 15; c.pin_pclk = 48; c.pin_vsync = 21; c.pin_href = 38;
+  c.pin_sccb_sda = 17; c.pin_sccb_scl = 18; c.pin_pwdn = -1; c.pin_reset = -1;
+  c.xclk_freq_hz = 10000000;          // at 20 MHz this board drops the first 24 lines of every frame
+#else                               // XIAO ESP32S3 Sense pin map
   c.pin_d0 = 15; c.pin_d1 = 17; c.pin_d2 = 18; c.pin_d3 = 16;
   c.pin_d4 = 14; c.pin_d5 = 12; c.pin_d6 = 11; c.pin_d7 = 48;
   c.pin_xclk = 10; c.pin_pclk = 13; c.pin_vsync = 38; c.pin_href = 47;
   c.pin_sccb_sda = 40; c.pin_sccb_scl = 39; c.pin_pwdn = -1; c.pin_reset = -1;
 #endif
-  c.xclk_freq_hz = 20000000;
-  c.pixel_format = PIXFORMAT_JPEG;
-  c.frame_size = FRAMESIZE_SVGA;      // buffer sized for the 800x600 "sharp" frame used for reading text
+  c.pixel_format = softJpeg ? PIXFORMAT_RGB565 : PIXFORMAT_JPEG;
+  // JPEG: buffer sized for the 800x600 "sharp" frame, switched on the fly. Raw frames can't change size
+  // after start-up, so softJpeg starts at the size it needs (see sendFrame).
+  c.frame_size = softJpeg ? size : FRAMESIZE_SVGA;
   c.jpeg_quality = 14;                // higher number = smaller file
   c.fb_count = 1;
   c.fb_location = CAMERA_FB_IN_PSRAM;
   c.grab_mode = CAMERA_GRAB_LATEST;
-  if (esp_camera_init(&c) != ESP_OK) return false;
+  esp_err_t err = esp_camera_init(&c);
+  if (err == ESP_ERR_NOT_SUPPORTED && !softJpeg) {   // no built-in JPEG: capture raw and compress here
+    softJpeg = true;
+    c.pixel_format = PIXFORMAT_RGB565;
+    c.frame_size = size;
+    err = esp_camera_init(&c);
+  }
+  if (err != ESP_OK) return false;
   sensor_t *s = esp_camera_sensor_get();
-  s->set_framesize(s, FRAMESIZE_QVGA); // live frames: 320x240, small enough for Bluetooth
+  static bool told = false;
+  if (!told) { told = true; Serial.printf("Camera PID 0x%04X, %s\n", s->id.PID, softJpeg ? "JPEG made on the board" : "JPEG from the sensor"); }
+  if (!softJpeg) s->set_framesize(s, FRAMESIZE_QVGA); // live frames: 320x240, small enough for Bluetooth
   return true;
 }
 
@@ -147,33 +183,56 @@ void displayPower(bool on) {
 }
 
 // ---------- Bluetooth helpers ----------
-// retry a notification briefly if the Bluetooth send queue is full
+// retry a notification if the Bluetooth send queue is full. Big frames fill the queue after about
+// 11 chunks. Note: in esp32 core 4.0.0, notify(data, len) always reports OK and silently drops the
+// chunk when the queue is full; notify(connHandle, data, len) reports the real result, so use that.
 bool sendNotify(BLECharacteristic &ch, const uint8_t *data, size_t len) {
-  for (int i = 0; i < 60 && connected; i++) { if (ch.notify(data, len)) return true; delay(3); }
+  for (uint32_t t0 = millis(); connected && millis() - t0 < 2000; delay(4)) if (ch.notify(connHandle, data, len)) return true;
+  if (connected) Serial.println("Bluetooth send queue stuck: frame dropped");
   return false;
 }
 void notifyByte(BLECharacteristic &ch, uint8_t b) { sendNotify(ch, &b, 1); }
 // ---------- send one camera frame ----------
 // sharp = one 800x600 frame (for reading text). Takes about a second over Bluetooth.
-void sendFrame(bool sharp) {
-  sensor_t *s = esp_camera_sensor_get();
-  if (sharp) {
-    s->set_framesize(s, FRAMESIZE_SVGA);
-    camera_fb_t *old = esp_camera_fb_get();          // drop the frame taken at the old size
-    if (old) esp_camera_fb_return(old);
+// Switch between live 320x240 and the sharp 800x600 size. Sensors with JPEG switch on the fly;
+// raw (softJpeg) frames need the camera restarted at the new size (about half a second).
+void setFrameSize(bool sharpSize) {
+  if (softJpeg) {
+    esp_camera_deinit();
+    if (!startCamera(sharpSize ? FRAMESIZE_SVGA : FRAMESIZE_QVGA)) { Serial.println("Camera restart failed"); return; }
+    for (int i = 0; i < 4; i++) {                   // let exposure settle after the restart
+      camera_fb_t *f = esp_camera_fb_get(); if (f) esp_camera_fb_return(f);
+    }
+  } else {
+    sensor_t *s = esp_camera_sensor_get();
+    s->set_framesize(s, sharpSize ? FRAMESIZE_SVGA : FRAMESIZE_QVGA);
+    if (sharpSize) { camera_fb_t *old = esp_camera_fb_get(); if (old) esp_camera_fb_return(old); }   // drop the frame taken at the old size
   }
+}
+
+void sendFrame(bool sharp) {
+  if (sharp) setFrameSize(true);
   camera_fb_t *fb = esp_camera_fb_get();
-  if (!fb) { if (sharp) s->set_framesize(s, FRAMESIZE_QVGA); return; }
-  uint32_t len = fb->len;
+  if (!fb) { if (sharp) setFrameSize(false); return; }
+  uint8_t *jpg = fb->buf; size_t len = fb->len;
+  uint8_t *made = nullptr;                          // JPEG compressed here (sensors without JPEG)
+  if (softJpeg) {
+    bool ok = frame2jpg(fb, sharp ? SOFT_JPEG_QUALITY_SHARP : SOFT_JPEG_QUALITY, &made, &len);
+    esp_camera_fb_return(fb); fb = nullptr;          // raw frame freed as soon as it's compressed
+    if (sharp) { setFrameSize(false); sharp = false; }   // back to live size before the slow Bluetooth send
+    if (!ok) { free(made); return; }
+    jpg = made;
+  }
   uint8_t head[5] = { 'S', (uint8_t)len, (uint8_t)(len >> 8), (uint8_t)(len >> 16), (uint8_t)(len >> 24) };
   sendNotify(frameChar, head, 5);
   size_t chunk = mtu > 23 ? min<size_t>(mtu - 3, 509) : 180;
   for (size_t off = 0; off < len && connected; off += chunk) {
     size_t n = min(chunk, (size_t)(len - off));
-    if (!sendNotify(frameChar, fb->buf + off, n)) break;
+    if (!sendNotify(frameChar, jpg + off, n)) break;
   }
-  esp_camera_fb_return(fb);             // frame is freed right away, nothing is kept
-  if (sharp) s->set_framesize(s, FRAMESIZE_QVGA);
+  if (fb) esp_camera_fb_return(fb);     // frame is freed right away, nothing is kept
+  free(made);
+  if (sharp) setFrameSize(false);
 }
 
 // ---------- iPhone notifications ----------
@@ -234,7 +293,7 @@ void setup() {
 #endif
   pinMode(TOUCH_PIN, INPUT);
   i2cLock = xSemaphoreCreateMutex();
-  Wire.setPins(I2C_SDA, I2C_SCL);         // the display (and motion sensor) wires
+  Wire.begin(I2C_SDA, I2C_SCL);           // the display (and motion sensor) wires, before anything else starts the bus
   oled.begin();
   drawText("HALO\nstarting...");
   Serial.println(motion::begin(i2cLock) ? "Fall detection on" : "No motion sensor: fall detection off");
@@ -264,8 +323,8 @@ void setup() {
   });
   server.onMtuChanged([](BLEServer &s, const BLEConnInfo &c, uint16_t m) { mtu = m; });
   BLEService svc = server.createService(SVC_UUID);
-  frameChar = svc.createCharacteristic(FRAME_UUID, BLEProperty::Notify, BLEPermission::ReadOpen);
-  eventChar = svc.createCharacteristic(EVENT_UUID, BLEProperty::Notify, BLEPermission::ReadOpen);
+  frameChar = svc.createCharacteristic(FRAME_UUID, BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+  eventChar = svc.createCharacteristic(EVENT_UUID, BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
   ctrlChar  = svc.createCharacteristic(CTRL_UUID,  BLEProperty::Write,  BLEPermission::WriteOpen);
   textChar  = svc.createCharacteristic(TEXT_UUID,  BLEProperty::Write,  BLEPermission::WriteOpen);
   ctrlChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) {
