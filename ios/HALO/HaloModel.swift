@@ -197,13 +197,15 @@ final class HaloModel: ObservableObject {
         }
         if let kind = pendingLook {
             pendingFrames += 1
-            // text waits for the sharp frame (older firmware never sends one, so give up after 3 frames)
-            if !kind.wantsSharp || img.size.width > 400 || pendingFrames >= 3 {
+            // text waits for the sharp frame, which comes 2 frames later because the next frame is always
+            // already on its way (older firmware never sends one, so give up after 4 frames)
+            if !kind.wantsSharp || img.size.width > 400 || pendingFrames >= 4 {
                 pendingLook = nil
                 Task { await run(kind, on: img) }
             }
         }
-        link.requestFrame(sharp: wantSharp)
+        // the link already asked for the next frame when this one arrived; a sharp one comes with the request after
+        if wantSharp { link.sharpNext = true }
         wantSharp = false
     }
 

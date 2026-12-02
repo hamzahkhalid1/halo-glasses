@@ -336,6 +336,7 @@
       <label for="thr" style="font-size:13px">Detection confidence</label>
       <input id="thr" type="range" min="30" max="90" step="5" value="50">
       <label class="sw"><span>Small display<small>0.49" 64×32 OLED</small></span><input id="small" type="checkbox"></label>
+      <label class="sw"><span>Detailed live picture<small>Sharper, but only 1–2 frames a second over Bluetooth</small></span><input id="liveBig" type="checkbox"></label>
     </div>
     <div class="panel">
       <p class="lab"><span>Privacy</span></p>
@@ -389,6 +390,8 @@ $('speak').onchange = e => store.set('halo_link_speak', e.target.checked ? '1' :
 $('speakGlasses').onchange = e => store.set('halo_link_speak_glasses', e.target.checked ? '1' : '0');
 $('chime').onchange = e => store.set('halo_link_chime', e.target.checked ? '1' : '0');
 $('small').onchange = e => { store.set('halo_link_small', e.target.checked ? '1' : '0'); show(shown); };
+$('liveBig').checked = store.get('halo_link_live') === '2';
+$('liveBig').onchange = e => { store.set('halo_link_live', e.target.checked ? '2' : '1'); sendLiveSize(); };
 $('thr').oninput = e => { $('thrVal').textContent = e.target.value + '%'; store.set('halo_link_thr', e.target.value); };
 const threshold = () => +$('thr').value / 100;
 
@@ -752,22 +755,39 @@ function requestFrame() {
   clearTimeout(frameTimer);
   frameTimer = setTimeout(requestFrame, 3000);            // retry if a frame gets lost
   reqAt = performance.now();
-  chCtrl.writeValueWithResponse(new Uint8Array([70])).catch(() => {});   // 'F'
+  chCtrl.writeValueWithResponse(new Uint8Array([70]))     // 'F'
+    .catch(() => { clearTimeout(frameTimer); frameTimer = setTimeout(requestFrame, 60); });   // link busy: try again shortly
 }
-async function onFrame(jpeg) {
+// Pipelined: the next frame is requested the moment one arrives, so the glasses compress and send it
+// while this one is shown and analysed. Every frame is shown; object detection always works on the
+// newest frame and skips any that arrive while it's busy.
+let detBusy = false, detNext = null;
+function onFrame(jpeg) {
   clearTimeout(frameTimer);
+  if (reqAt) $('statLat').textContent = Math.round(performance.now() - reqAt);
+  requestFrame();
   $('statKb').textContent = (jpeg.length / 1024).toFixed(1);
-  const img = $('frame'), url = URL.createObjectURL(new Blob([jpeg], { type:'image/jpeg' }));
-  img.onload = async () => {
-    URL.revokeObjectURL(url);               // the frame is dropped as soon as it has been analysed
-    img.hidden = false; $('empty').hidden = true; tickFps();
-    let dets = []; try { dets = await model.detect(img); } catch {}
-    processDetections(img, dets);
-    if (reqAt) $('statLat').textContent = Math.round(performance.now() - reqAt);
-    requestFrame();
-  };
-  img.onerror = () => { URL.revokeObjectURL(url); requestFrame(); };
+  const blob = new Blob([jpeg], { type:'image/jpeg' });
+  const img = $('frame'), url = URL.createObjectURL(blob);
+  img.onload = () => { URL.revokeObjectURL(url); img.hidden = false; $('empty').hidden = true; tickFps(); };
+  img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
+  if (detBusy) { detNext = blob; return; }
+  detect(blob);
+}
+async function detect(blob) {
+  detBusy = true;
+  const url = URL.createObjectURL(blob), di = new Image();
+  try {
+    di.src = url; await di.decode();
+    let dets = []; try { dets = await model.detect(di); } catch {}
+    processDetections(di, dets);
+  } catch {} finally { URL.revokeObjectURL(url); detBusy = false; }   // the frame is dropped as soon as it has been analysed
+  if (detNext) { const b = detNext; detNext = null; detect(b); }
+}
+// live picture size: '1' fast (400x300 on the GC2145 board, 320x240 on others), '2' detailed (800x600 / 480x320)
+function sendLiveSize() {
+  if (chCtrl) chCtrl.writeValueWithResponse(new Uint8Array([store.get('halo_link_live') === '2' ? 50 : 49])).catch(() => {});
 }
 function onFrameData(e) {
   const v = new Uint8Array(e.target.value.buffer);
@@ -842,6 +862,7 @@ $('connect').onclick = async () => {
     updateLinkStatus();
     $('connect').disabled = true;
     await chCtrl.writeValueWithResponse(new Uint8Array([81])).catch(() => {});   // 'Q': ask for HUD / shade state
+    await chCtrl.writeValueWithResponse(new Uint8Array([store.get('halo_link_live') === '2' ? 50 : 49])).catch(() => {});   // live picture size
     show('HALO\nconnected');
     requestFrame();
   } catch (e) {

@@ -354,8 +354,28 @@ The motion sensor (section 13) goes on GPIO1/GPIO2 with the display.
 - Don't use GPIO 5, 14, 15, 17, 18, 21, 38–42, 45, 47 or 48. The camera uses them.
 - Don't use GPIO 10–13 either. They're held high on the board, probably by the microSD slot.
 - The GC2145 can't make JPEGs, so the board compresses each frame itself. The firmware detects this automatically.
-- A sharp 800×600 frame takes about 5 seconds instead of 1, because the camera restarts at the larger size.
+- The live picture is the camera's full view shrunk to 400×300, at about 6 frames a second. The camera driver crops smaller sizes to the middle of the view, so the firmware always captures 800×600 and shrinks it itself.
+- A sharp 800×600 frame takes about 1 second.
 - This board's camera pinout isn't published anywhere. It was worked out by probing; the map is in the code comments.
+
+**If the picture looks blurry or foggy** (this is the lens, not the code):
+
+1. Check for a clear **protective film on the lens**. Many camera modules ship with one. Peel it off with a fingernail.
+2. Many of these lenses **screw in to focus**. With the live view running, turn the lens barrel gently, a few degrees at a time, until edges look sharp at the distance you care about (about 1–2 m for glasses). If it won't turn, there may be a drop of glue holding it; leave it.
+3. Wipe the lens with a clean microfibre cloth.
+
+Dark, rounded corners in the picture are normal for this module: its lens is slightly too small for the sensor.
+
+## Live picture: fast or detailed
+
+In the iPhone page (Bluefy) go to **Settings → Vision → Detailed live picture**:
+
+| Setting | ESP32-S3 camera board | XIAO / ESP32-CAM | Frames per second over Bluetooth |
+|---|---|---|---|
+| Off (fast) | 400×300 | 320×240 | about 6 |
+| On (detailed) | 800×600 | 480×320 | about 2 |
+
+Sharp frames for reading text are always 800×600, whichever you pick.
 
 ## Test from a computer (no phone needed)
 
@@ -371,6 +391,7 @@ The motion sensor (section 13) goes on GPIO1/GPIO2 with the display.
 | `python tools/halo_test.py --sharp` | Also grabs one sharp 800×600 frame |
 | `python tools/halo_test.py --text "Hello"` | The display: the text appears on the OLED |
 | `python tools/halo_test.py --listen 20` | The touch pad: prints each tap or hold for 20 seconds (and falls or sleep, with the motion sensor) |
+| `python tools/halo_test.py --stream 10` | Video speed: frames per second for 10 seconds. Add `--size 2` for the detailed live picture |
 
 It prints **PASS** when every frame arrives complete. Open the JPEGs in `halo-frames/` to check the picture. A few seconds after connecting, the board asks the computer to pair, because it's looking for iPhone notifications. You can ignore that.
 

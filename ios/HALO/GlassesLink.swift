@@ -32,6 +32,8 @@ final class GlassesLink: NSObject, ObservableObject {
     var fallDetectionOn = true { didSet { sendNotificationSetting() } }
     var autoSleepOn = true { didSet { sendNotificationSetting() } }
     var onSleepChange: ((Bool) -> Void)?
+    /// Ask for one sharp 800x600 frame (for reading text) with the next request.
+    var sharpNext = false
 
     // Must match the firmware. Computed and nonisolated so the Bluetooth callbacks can read them.
     nonisolated static var svc:   CBUUID { CBUUID(string: "7a1f0001-3c2b-4d8e-9a10-48414c4f0000") }
@@ -132,11 +134,14 @@ final class GlassesLink: NSObject, ObservableObject {
         let jpeg = frameBuf
         expect = 0; frameBuf = Data()
         retryTimer?.invalidate()
+        // Ask for the next frame right away: the glasses compress and send it while this one is analysed.
+        // Only one request is ever in flight, so frames can't pile up.
+        requestFrame(sharp: sharpNext); sharpNext = false
         frameKB = Double(jpeg.count) / 1024
         let now = Date()
         frameTimes = frameTimes.filter { now.timeIntervalSince($0) < 3 } + [now]
         fps = Double(frameTimes.count) / 3
-        if let img = UIImage(data: jpeg) { onFrame?(img) } else { requestFrame() }
+        if let img = UIImage(data: jpeg) { onFrame?(img) }
         // the JPEG is not kept anywhere: it is dropped once analysed
     }
 

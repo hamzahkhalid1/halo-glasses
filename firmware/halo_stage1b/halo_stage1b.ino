@@ -147,7 +147,7 @@ bool startCamera() {
   c.pixel_format = PIXFORMAT_JPEG;
   c.frame_size = FRAMESIZE_SVGA;      // buffer sized for the 800x600 "sharp" frame used for reading text
   c.jpeg_quality = 14;
-  c.fb_count = 1;
+  c.fb_count = 2;                     // two buffers: each frame is fresh (one buffer added about 250 ms of lag)
   c.fb_location = CAMERA_FB_IN_PSRAM;
   c.grab_mode = CAMERA_GRAB_LATEST;
   if (esp_camera_init(&c) != ESP_OK) return false;
