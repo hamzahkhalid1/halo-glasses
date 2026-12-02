@@ -357,6 +357,23 @@ The motion sensor (section 13) goes on GPIO1/GPIO2 with the display.
 - A sharp 800×600 frame takes about 5 seconds instead of 1, because the camera restarts at the larger size.
 - This board's camera pinout isn't published anywhere. It was worked out by probing; the map is in the code comments.
 
+## Test from a computer (no phone needed)
+
+`tools/halo_test.py` talks to the board over Bluetooth the same way the phone does. It works on any board and any computer with Bluetooth (Windows, Mac or Linux).
+
+1. Install Python, then run `pip install bleak` once.
+2. Close Bluefy or the HALO app. The board talks to one device at a time.
+3. From the repo folder, run:
+
+| Command | What it tests |
+|---|---|
+| `python tools/halo_test.py` | Camera and Bluetooth: grabs 3 live frames into `halo-frames/` |
+| `python tools/halo_test.py --sharp` | Also grabs one sharp 800×600 frame |
+| `python tools/halo_test.py --text "Hello"` | The display: the text appears on the OLED |
+| `python tools/halo_test.py --listen 20` | The touch pad: prints each tap or hold for 20 seconds (and falls or sleep, with the motion sensor) |
+
+It prints **PASS** when every frame arrives complete. Open the JPEGs in `halo-frames/` to check the picture. A few seconds after connecting, the board asks the computer to pair, because it's looking for iPhone notifications. You can ignore that.
+
 ## Next: Stage 2
 
 - **Ready:** the native **iPhone app** with Apple's on-device AI, a natural voice and auto-reconnect. Setup steps: [ios/README.md](ios/README.md)
