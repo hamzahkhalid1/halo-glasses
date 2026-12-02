@@ -81,7 +81,7 @@ Plug the XIAO, the OLED and the touch pad into the breadboard, then connect:
 
 1. Plug the XIAO into your Mac with the **USB-C data cable**.
 2. Open `firmware/halo_stage1/halo_stage1.ino` in the Arduino IDE.
-3. **Screen:** the code is set for the **0.96"** OLED. Only if you use the tiny 0.49" display instead, switch to `#define SCREEN_049` at the top of the file.
+3. **Screen:** the code works with both the **0.96"** and the tiny **0.49"** OLED, with no editing. It starts set for the 0.96". For the 0.49", turn on **Settings → Vision → Small display** in the iPhone page once you're connected; the glasses remember it.
 4. In the **Tools** menu, set:
    - **Board:** XIAO_ESP32S3
    - **PSRAM:** **OPI PSRAM** (the camera won't start without this)
@@ -344,12 +344,14 @@ Stage 1 (`halo_stage1`) also runs on the generic ESP32-S3 camera board: 16 MB fl
 
 | From | To |
 |---|---|
-| OLED **SDA** | **GPIO1** |
-| OLED **SCL** | **GPIO2** |
+| OLED **SDA** | the pin printed **IO1** |
+| OLED **SCL** | the pin printed **IO2** (on this board it is really GPIO20; the firmware knows) |
 | Touch pad **I/O** | **GPIO4** |
 | VCC / GND | **3V3** / **GND** |
 
-The motion sensor (section 13) goes on GPIO1/GPIO2 with the display.
+The motion sensor (section 13) goes on the same two pins as the display.
+
+If the display stays blank, the firmware searches the board's other free pins for it at startup and every 10 seconds, and uses the pins where it finds it. This board's printed labels don't always match the chip: the pin printed IO2 is really GPIO20.
 
 - Don't use GPIO 5, 14, 15, 17, 18, 21, 38–42, 45, 47 or 48. The camera uses them.
 - Don't use GPIO 10–13 either. They're held high on the board, probably by the microSD slot.
@@ -376,6 +378,20 @@ In the iPhone page (Bluefy) go to **Settings → Vision → Detailed live pictur
 | On (detailed) | 800×600 | 480×320 | about 2 |
 
 Sharp frames for reading text are always 800×600, whichever you pick.
+
+## Live video over Wi-Fi
+
+Bluetooth carries a few small frames a second at most. Over Wi-Fi the glasses stream continuously; Bluetooth stays on for everything else.
+
+1. Plug the glasses into a computer by USB and run `pip install pyserial`, then `python tools/halo_wifi.py`.
+2. Type your Wi-Fi name and password. The password isn't shown or stored on the computer; it's saved on the glasses.
+   - The ESP32 only uses **2.4 GHz** Wi-Fi. For an iPhone Personal Hotspot, turn on **Maximize Compatibility**.
+3. The tool prints an address like `http://halo.local/?key=...`. Open it on your phone, on the same Wi-Fi. It shows the live video with **Fast** / **Detailed** buttons.
+
+- The key in the address keeps other people on the same Wi-Fi from watching. Keep it private. `python tools/halo_wifi.py --new-key` makes a new one.
+- `--status` shows the address again; `--forget` takes HALO off Wi-Fi.
+- Video is never recorded or stored.
+- With the GC2145 camera, Wi-Fi gives about 6–7 frames a second: the board has to compress every frame itself. A camera with built-in JPEG (OV2640, OV5640) is much faster.
 
 ## Test from a computer (no phone needed)
 

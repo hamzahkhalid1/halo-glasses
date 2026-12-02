@@ -28,12 +28,14 @@
   - OLED  SDA -> IO14, SCL -> IO15, VCC -> 3V3, GND -> GND
   - TTP223 OUT -> IO13, VCC -> 3V3, GND -> GND
   Wiring, ESP32-S3 camera board
-  - OLED  SDA -> GPIO1, SCL -> GPIO2, VCC -> 3V3, GND -> GND   (MPU-6050 on the same two wires)
+  - OLED  SDA -> pin printed IO1 (GPIO1), SCL -> pin printed IO2 (really GPIO20), VCC -> 3V3, GND -> GND
+    (MPU-6050 on the same two wires)
   - TTP223 OUT -> GPIO4, VCC -> 3V3, GND -> GND
 */
 
 #include <Arduino.h>
 #include <Wire.h>
+#include <Preferences.h>
 #include <U8g2lib.h>
 #include "esp_camera.h"
 #include "img_converters.h"   // frame2jpg: JPEG on the board for sensors without it (GC2145)
@@ -41,17 +43,39 @@
 #include "halo_ancs.h"     // iPhone notifications on the display
 #include "halo_motion.h"   // fall detection (optional MPU-6050)
 
-// ---------- pick your screen: comment one line out ----------
-// #define SCREEN_049   // 0.49" 64x32
-#define SCREEN_096   // 0.96" 128x64
+// one compressed camera frame (see the frame pipeline); defined up here so Arduino's generated prototypes can use it
+struct Frame { uint8_t *buf; size_t len; uint32_t seq; int refs; };
+volatile bool oledOk = false;                   // the display was found and set up
+// a detected object to outline on the display (position and size as 0..255 of the camera frame)
+struct Box { uint8_t x, y, w, h; char label[13]; };
 
-#ifdef SCREEN_049
-U8G2_SSD1306_64X32_1F_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
-const uint8_t *FONT = u8g2_font_5x7_tf;  const int CHAR_W = 5, LINE_H = 8, COLS = 12, ROWS = 4;
-#else
-U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
-const uint8_t *FONT = u8g2_font_6x10_tf; const int CHAR_W = 6, LINE_H = 10, COLS = 21, ROWS = 6;
-#endif
+// ---------- screen size ----------
+// Both sizes are built in. Switch any time without an upload: the phone page's "Small display" switch,
+// http://halo.local/screen?l=small (or big)&key=..., or the serial command SCREEN SMALL / SCREEN BIG.
+// The choice is remembered. A display can't report its own size, so it has to be told.
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C oledBig(U8G2_R0, U8X8_PIN_NONE);   // 0.96" 128x64
+U8G2_SSD1306_64X32_1F_F_HW_I2C oledSmall(U8G2_R0, U8X8_PIN_NONE);      // 0.49" 64x32
+U8G2 *oledp = &oledBig;
+#define oled (*oledp)
+bool smallScreen = false;
+const uint8_t *FONT = u8g2_font_6x10_tf; int CHAR_W = 6, LINE_H = 10, COLS = 21, ROWS = 6;
+void useScreen(bool small) {
+  smallScreen = small;
+  oledp = small ? (U8G2 *)&oledSmall : (U8G2 *)&oledBig;
+  if (small) { FONT = u8g2_font_5x7_tf; CHAR_W = 5; LINE_H = 8; COLS = 12; ROWS = 4; }
+  else       { FONT = u8g2_font_6x10_tf; CHAR_W = 6; LINE_H = 10; COLS = 21; ROWS = 6; }
+}
+volatile int screenWanted = -1;                 // 0 big, 1 small: set by the phone / Wi-Fi / serial, applied in loop()
+
+// Orientation, for the optics: a beam-splitter reflects the display, so the image usually has to be
+// mirrored. 0 normal, 1 mirrored (left-right), 2 upside down, 3 mirrored + upside down.
+// Set from the phone page, http://halo.local/screen?o=1&key=..., or the serial command SCREEN ORIENT 1.
+int screenOrient = 0;
+volatile int orientWanted = -1;
+const u8g2_cb_t *orientCb(int o) {
+  switch (o) { case 1: return U8G2_MIRROR; case 2: return U8G2_R2; case 3: return U8G2_MIRROR_VERTICAL; default: return U8G2_R0; }
+}
+void applyOrient() { oledBig.setDisplayRotation(orientCb(screenOrient)); oledSmall.setDisplayRotation(orientCb(screenOrient)); }
 
 // ---------- board pins (picked automatically from Tools > Board) ----------
 #if defined(ARDUINO_XIAO_ESP32S3)               // Seeed XIAO ESP32S3 Sense
@@ -65,7 +89,8 @@ const int I2C_SDA = 5, I2C_SCL = 6;             // D4, D5
 // The camera uses GPIO 5, 14, 15, 17, 18, 21, 38-42, 45, 47, 48. GPIO 10-13 are held high on the board
 // (likely the microSD slot), so they are left alone too.
 const int TOUCH_PIN = 4;
-const int I2C_SDA = 1, I2C_SCL = 2;
+// The pin printed "IO2" on this board is really GPIO20 (found by the pin search), so SCL is 20.
+int I2C_SDA = 1, I2C_SCL = 20;                  // if the display isn't found here, setup() looks on other free pins
 #elif defined(CONFIG_IDF_TARGET_ESP32)          // ESP32-CAM (AI Thinker type)
 #define BOARD_ESP32CAM
 #define BOARD_NAME "ESP32-CAM"
@@ -97,6 +122,7 @@ volatile bool sleepNotice = false;              // tell the phone we're asleep
 const uint32_t SLEEP_AFTER_MS = 45000;          // completely still this long = not being worn
 uint32_t fallUntil = 0;
 SemaphoreHandle_t i2cLock = nullptr;            // display and motion sensor share the I2C wires
+
 
 // ---------- camera ----------
 // Sensors with built-in JPEG (OV2640, OV5640...) send JPEG directly and change size on the fly.
@@ -185,6 +211,62 @@ void drawText(const String &s) {
   if (i2cLock) xSemaphoreGive(i2cLock);
 }
 
+// ---------- object boxes on the display ----------
+// The phone sends what it detects (see link.html: sendBoxes). The display outlines each object with its
+// name, like the boxes in the app's camera view. Text (answers, notifications, fall alerts) takes over
+// while it's showing, then the boxes come back.
+// Message on the text characteristic: 0x01, count, then per box: x, y, w, h, label length, label bytes.
+portMUX_TYPE boxMux = portMUX_INITIALIZER_UNLOCKED;
+Box boxes[4];
+int boxCount = 0;
+volatile bool boxesNew = false, boxesShowing = false;
+uint32_t boxesAt = 0;
+
+void parseBoxes(const uint8_t *d, size_t n) {
+  Box b[4]; int count = 0;
+  size_t i = 1;
+  int want = n ? min((int)d[0], 4) : 0;
+  while (count < want && i + 5 <= n) {
+    Box &x = b[count];
+    x.x = d[i]; x.y = d[i + 1]; x.w = d[i + 2]; x.h = d[i + 3];
+    size_t len = min((size_t)d[i + 4], (size_t)12);
+    i += 5;
+    if (i + len > n) break;
+    memcpy(x.label, d + i, len); x.label[len] = 0;
+    i += d[i - 1];
+    count++;
+  }
+  portENTER_CRITICAL(&boxMux);
+  memcpy(boxes, b, sizeof(Box) * count); boxCount = count; boxesNew = true;
+  portEXIT_CRITICAL(&boxMux);
+}
+
+void drawBoxScreen() {
+  Box b[4]; int n;
+  portENTER_CRITICAL(&boxMux);
+  n = boxCount; memcpy(b, boxes, sizeof(Box) * n);
+  portEXIT_CRITICAL(&boxMux);
+  if (i2cLock) xSemaphoreTake(i2cLock, portMAX_DELAY);
+  oled.clearBuffer();
+  const int W = oled.getDisplayWidth(), H = oled.getDisplayHeight();
+  const int cw = smallScreen ? 4 : 5, ch = smallScreen ? 6 : 7;
+  oled.setFont(smallScreen ? u8g2_font_4x6_tf : u8g2_font_5x7_tf);
+  for (int k = 0; k < n; k++) {
+    int x = b[k].x * W / 256, y = b[k].y * H / 256;
+    int w = max(3, b[k].w * W / 256), h = max(3, b[k].h * H / 256);
+    if (x + w > W) w = W - x;
+    if (y + h > H) h = H - y;
+    oled.drawFrame(x, y, w, h);
+    char lab[13];
+    int maxc = max(3, min(12, (W - x - 1) / cw));
+    strncpy(lab, b[k].label, maxc); lab[maxc] = 0;
+    int ty = y >= ch + 1 ? y - 1 : min(H - 1, y + ch + 1);   // name above the box, or just inside it
+    oled.drawStr(x + 1, ty, lab);
+  }
+  oled.sendBuffer();
+  if (i2cLock) xSemaphoreGive(i2cLock);
+}
+
 void displayPower(bool on) {
   if (i2cLock) xSemaphoreTake(i2cLock, portMAX_DELAY);
   oled.setPowerSave(on ? 0 : 1);
@@ -256,10 +338,13 @@ bool halve565(const uint8_t *src, int w, int h, uint8_t *dst) {
 // Frames only ever live in memory and are freed as soon as they're sent or replaced: nothing is stored.
 SemaphoreHandle_t camLock = nullptr;            // the camera: encoders vs. size changes and sleep
 portMUX_TYPE slotMux = portMUX_INITIALIZER_UNLOCKED;
-uint8_t *readyBuf = nullptr; size_t readyLen = 0;   // newest compressed live frame, not sent yet
-uint32_t readySeq = 0, frameSeq = 0;            // capture order: an older frame never replaces a newer one
+// The newest compressed frame (struct Frame, defined at the top), shared by everyone sending it: Bluetooth
+// and Wi-Fi viewers. Each sender holds a reference while it sends; it's freed when the last one lets go.
+Frame *latest = nullptr;
+uint32_t frameSeq = 0;                          // capture order: an older frame never replaces a newer one
 TaskHandle_t encoderHandle[2] = { nullptr, nullptr };
-volatile uint32_t lastAsk = 0;                  // when the phone last asked for a frame
+volatile uint32_t lastAsk = 0;                  // when the phone last asked for a frame over Bluetooth
+volatile int streamViewers = 0;                 // Wi-Fi video viewers (halo_wifi.h)
 
 // compress (or, for sensors with JPEG, copy) the camera's current frame at its full size; the caller
 // holds camLock and frees *out
@@ -280,29 +365,49 @@ bool grabJpeg(int quality, uint8_t **out, size_t *len) {
   return ok;
 }
 
-// publish a compressed frame (newer frames only); nullptr just clears the slot
-void putReady(uint8_t *buf, size_t len, uint32_t seq = 0) {
+void frameRelease(Frame *f) {
+  if (!f) return;
   portENTER_CRITICAL(&slotMux);
-  uint8_t *old = nullptr;
-  if (!buf) { old = readyBuf; readyBuf = nullptr; }
-  else if (seq > readySeq) { old = readyBuf; readyBuf = buf; readyLen = len; readySeq = seq; buf = nullptr; }
+  bool last = --f->refs == 0;
   portEXIT_CRITICAL(&slotMux);
-  free(old); free(buf);                         // whatever wasn't kept
+  if (last) { free(f->buf); free(f); }          // frame freed: nothing is kept
 }
-uint8_t *takeReady(size_t *len) {
+// the newest frame if it's newer than `seq` (the caller releases it), else nullptr
+Frame *frameNewerThan(uint32_t seq) {
   portENTER_CRITICAL(&slotMux);
-  uint8_t *b = readyBuf; *len = readyLen; readyBuf = nullptr;
+  Frame *f = (latest && latest->seq > seq) ? latest : nullptr;
+  if (f) f->refs++;
   portEXIT_CRITICAL(&slotMux);
-  return b;
+  return f;
 }
+// publish a compressed frame (newer frames only); takes ownership of buf
+void publish(uint8_t *buf, size_t len, uint32_t seq) {
+  Frame *nf = (Frame *)malloc(sizeof(Frame));
+  if (!nf) { free(buf); return; }
+  *nf = { buf, len, seq, 1 };                    // the one reference held by `latest`
+  Frame *old = nullptr;
+  portENTER_CRITICAL(&slotMux);
+  if (!latest || seq > latest->seq) { old = latest; latest = nf; nf = nullptr; }
+  portEXIT_CRITICAL(&slotMux);
+  if (nf) { free(nf->buf); free(nf); }          // an older frame finished late: drop it
+  frameRelease(old);
+}
+void clearLatest() {
+  portENTER_CRITICAL(&slotMux);
+  Frame *old = latest; latest = nullptr;
+  portEXIT_CRITICAL(&slotMux);
+  frameRelease(old);
+}
+
+bool watched() { return (connected && millis() - lastAsk < 1500) || streamViewers > 0; }
 
 void encoderTask(void *arg) {
   const bool first = arg == nullptr;
   // softJpeg small size: each encoder shrinks the 800x600 view into its own 400x300 buffer
   uint8_t *half = softJpeg ? (uint8_t *)heap_caps_malloc(400 * 300 * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
   for (;;) {
-    if (!connected || asleep || millis() - lastAsk > 1500) {   // nobody watching: stay idle
-      if (first) putReady(nullptr, 0);
+    if (asleep || !watched()) {                 // nobody watching: stay idle
+      if (first) clearLatest();
       vTaskDelay(pdMS_TO_TICKS(20)); continue;
     }
     uint8_t *buf = nullptr; size_t len = 0; bool ok = false; uint32_t seq = 0;
@@ -326,9 +431,9 @@ void encoderTask(void *arg) {
       ok = grabJpeg(SOFT_JPEG_QUALITY, &buf, &len);
       xSemaphoreGive(camLock);
     }
-    if (ok) putReady(buf, len, seq); else free(buf);
-    // wait until a frame is taken; refresh after 100 ms so a waiting frame never gets old
-    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ok ? 100 : 20));
+    if (ok) publish(buf, len, seq); else free(buf);
+    // keep going while someone watches: waiting for the camera's next frame paces the loop
+    vTaskDelay(ok ? 1 : pdMS_TO_TICKS(20));
   }
 }
 
@@ -337,7 +442,7 @@ void changeLiveSize(int level) {
   xSemaphoreTake(camLock, portMAX_DELAY);
   liveLevel = level;
   setJpegSensorSize(JPEG_SIZES[level]);
-  putReady(nullptr, 0);                         // drop a frame made at the old size
+  clearLatest();                                // drop a frame made at the old size
   xSemaphoreGive(camLock);
 }
 
@@ -352,13 +457,14 @@ void sendJpeg(const uint8_t *jpg, size_t len) {
 }
 
 void sendLiveFrame() {
+  static uint32_t lastSent = 0;                 // never send the same frame twice
   lastAsk = millis();
-  size_t len = 0; uint8_t *jpg = nullptr;
-  for (uint32_t t0 = millis(); !(jpg = takeReady(&len)) && connected && millis() - t0 < 1500; ) delay(2);
-  if (!jpg) return;                             // the phone asks again after a moment
-  for (TaskHandle_t t : encoderHandle) if (t) xTaskNotifyGive(t);   // compress the next frame while this one is sent
-  sendJpeg(jpg, len);
-  free(jpg);                                    // frame is freed right away, nothing is kept
+  Frame *f = nullptr;
+  for (uint32_t t0 = millis(); !(f = frameNewerThan(lastSent)) && connected && millis() - t0 < 1500; ) delay(2);
+  if (!f) return;                               // the phone asks again after a moment
+  lastSent = f->seq;
+  sendJpeg(f->buf, f->len);
+  frameRelease(f);
 }
 
 // sharp = one full 800x600 frame (for reading text)
@@ -371,6 +477,9 @@ void sendSharpFrame() {
   xSemaphoreGive(camLock);
   if (ok) { sendJpeg(jpg, len); free(jpg); }
 }
+
+// ---------- live video over Wi-Fi ----------
+#include "halo_wifi.h"   // uses the frame pipeline above
 
 // ---------- iPhone notifications ----------
 // The display font is plain ASCII: keep plain characters, turn curly quotes into straight ones, drop emoji.
@@ -411,7 +520,7 @@ void goToSleep() {
   displayPower(false);
   xSemaphoreTake(camLock, portMAX_DELAY);
   esp_camera_deinit();                    // the camera uses the most power
-  putReady(nullptr, 0);
+  clearLatest();
   xSemaphoreGive(camLock);
   setCpuFrequencyMhz(80);                 // Bluetooth keeps running at 80 MHz
   if (connected) notifyByte(eventChar, 'S');
@@ -428,6 +537,54 @@ void wakeUp() {
   if (connected) notifyByte(eventChar, 'R');
 }
 
+// start the I2C bus on these pins and check whether an SSD1306 display answers (at 0x3C, or 0x3D on some)
+bool displayAt(int sda, int scl) {
+  Wire.end();
+  Wire.begin(sda, scl, 400000);
+  Wire.setTimeOut(5);
+  for (uint8_t addr : { 0x3C, 0x3D }) { Wire.beginTransmission(addr); if (Wire.endTransmission() == 0) return true; }
+  return false;
+}
+
+// look for the display on its pins, then (camera board) on the other free pins, in case wires landed
+// elsewhere or got swapped. Leaves the bus on the pins it found, or on the usual pins.
+bool findDisplay() {
+  if (displayAt(I2C_SDA, I2C_SCL)) return true;
+#ifdef BOARD_S3CAM
+  // every pin that's safe to test (not flash/PSRAM, USB serial or camera pins), in case this board's
+  // printed labels don't match the chip's pin numbers
+  static const int FREE[] = { 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 16, 19, 20, 46 };
+  for (int a : FREE) for (int b : FREE) if (a != b && displayAt(a, b)) {
+    Serial.printf("Display found on SDA GPIO%d, SCL GPIO%d instead of SDA GPIO%d, SCL GPIO%d: using those\n", a, b, I2C_SDA, I2C_SCL);
+    I2C_SDA = a; I2C_SCL = b;
+    return true;
+  }
+  displayAt(I2C_SDA, I2C_SCL);                  // back to the usual pins
+#endif
+  return false;
+}
+
+// set the display up as soon as it's found
+void startDisplay() {
+  oled.begin();
+  oledOk = true;
+  Serial.printf("Display found (SDA GPIO%d, SCL GPIO%d)\n", I2C_SDA, I2C_SCL);
+}
+
+// No display at start-up: keep looking every few seconds, so a display connected (or fixed) later
+// starts working without a restart.
+void displayWatchTask(void *) {
+  while (!oledOk) {
+    vTaskDelay(pdMS_TO_TICKS(10000));
+    xSemaphoreTake(i2cLock, portMAX_DELAY);
+    bool found = findDisplay();
+    if (found) startDisplay();
+    xSemaphoreGive(i2cLock);
+    if (found) { textChanged = true; holdUntil = 0; }   // loop() redraws the current text
+  }
+  vTaskDelete(nullptr);
+}
+
 void setup() {
   Serial.begin(115200);
 #ifdef BOARD_ESP32CAM
@@ -436,8 +593,15 @@ void setup() {
   pinMode(TOUCH_PIN, INPUT);
   i2cLock = xSemaphoreCreateMutex();
   camLock = xSemaphoreCreateMutex();
-  Wire.begin(I2C_SDA, I2C_SCL);           // the display (and motion sensor) wires, before anything else starts the bus
-  oled.begin();
+  // the display (and motion sensor) wires, set up before anything else starts the bus
+  { Preferences p; p.begin("halo", true); useScreen(p.getBool("small", false)); screenOrient = p.getInt("orient", 0); p.end(); }   // remembered screen size and orientation
+  applyOrient();
+  if (findDisplay()) startDisplay();
+  else {
+    Serial.printf("No display found yet: check its wires (SDA GPIO%d, SCL GPIO%d, VCC 3V3, GND). Still looking.\n", I2C_SDA, I2C_SCL);
+    oled.begin();                         // harmless without a display
+    xTaskCreatePinnedToCore(displayWatchTask, "display", 4096, nullptr, 1, nullptr, 1);
+  }
   drawText("HALO\nstarting...");
   Serial.println(motion::begin(i2cLock) ? "Fall detection on" : "No motion sensor: fall detection off");
 
@@ -487,18 +651,51 @@ void setup() {
     if (n && d[0] == 'A') autoSleep = true;                                           // auto sleep on
     if (n && d[0] == 'a') autoSleep = false;                                          // ... and off
     if (n && d[0] >= '1' && d[0] <= '3') sizeWanted = d[0] - '1';                     // live size: small / medium / large
+    if (n && d[0] == 'm') screenWanted = 1;                                           // display: small 0.49" (64x32)
+    if (n && d[0] == 'M') screenWanted = 0;                                           // ... big 0.96" (128x64)
+    if (n >= 2 && d[0] == 'O' && d[1] >= '0' && d[1] <= '3') orientWanted = d[1] - '0';   // orientation: 'O' + 0..3
   });
-  textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) { shownText = c.getStringValue(); textChanged = true; });
+  textChar.onWrite([](BLECharacteristic &c, const BLEConnInfo &) {
+    size_t n = 0; const uint8_t *d = c.getValue(&n);
+    if (n >= 2 && d[0] == 0x01) { parseBoxes(d + 1, n - 1); return; }   // object boxes
+    shownText = c.getStringValue(); textChanged = true;
+  });
   server.start();
   BLEAdvertising adv = BLE.getAdvertising();
   adv.addServiceUUID(SVC_UUID);
   adv.start();
   drawText(shownText);
   Serial.println("HALO ready on " BOARD_NAME ", advertising as \"HALO\"");
+  hwifi::begin();                         // live video over Wi-Fi, once it's been set up
 }
 
 void loop() {
+  hwifi::loop();
   if (tuneLink && connected) { tuneLink = false; requestFastLink(); }
+  if (screenWanted >= 0) {                // switch display size, remember it, redraw
+    bool small = screenWanted == 1; screenWanted = -1;
+    if (small != smallScreen) {
+      xSemaphoreTake(i2cLock, portMAX_DELAY);
+      useScreen(small);
+      if (oledOk) oled.begin();
+      xSemaphoreGive(i2cLock);
+      Preferences p; p.begin("halo", false); p.putBool("small", small); p.end();
+      Serial.printf("Display size: %s\n", small ? "small 0.49\" (64x32)" : "big 0.96\" (128x64)");
+      textChanged = true; holdUntil = 0;
+    }
+  }
+  if (orientWanted >= 0) {                // flip / mirror the display, remember it, redraw
+    int o = orientWanted; orientWanted = -1;
+    if (o != screenOrient) {
+      xSemaphoreTake(i2cLock, portMAX_DELAY);
+      screenOrient = o; applyOrient();
+      xSemaphoreGive(i2cLock);
+      Preferences p; p.begin("halo", false); p.putInt("orient", o); p.end();
+      static const char *NAMES[] = { "normal", "mirrored", "upside down", "mirrored + upside down" };
+      Serial.printf("Display orientation: %s\n", NAMES[o]);
+      textChanged = true; holdUntil = 0;
+    }
+  }
   if (sizeWanted >= 0) {                  // the phone picked a new live size
     int level = sizeWanted; sizeWanted = -1;
     if (level != liveLevel) { if (asleep) liveLevel = level; else changeLiveSize(level); }   // asleep: applied on wake
@@ -529,7 +726,11 @@ void loop() {
   }
   if (ancs::pending) { ancs::pending = false; if (notifOn) showNotification(); }
   if (restoreText && millis() >= holdUntil) { restoreText = false; textChanged = true; }
-  if (textChanged && millis() >= holdUntil) { textChanged = false; drawText(shownText); }
+  if (boxesNew && millis() >= holdUntil && !fallShowing) {          // the phone sent new object boxes
+    boxesNew = false; boxesShowing = true; boxesAt = millis(); drawBoxScreen();
+  }
+  if (boxesShowing && millis() - boxesAt > 2500) { boxesShowing = false; textChanged = true; }   // boxes stopped coming
+  if (textChanged && millis() >= holdUntil) { textChanged = false; boxesShowing = false; drawText(shownText); }
   if (connected && frameWanted) {
     bool sharp = sharpWanted; frameWanted = false; sharpWanted = false;
     if (sharp) sendSharpFrame(); else sendLiveFrame();

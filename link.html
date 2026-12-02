@@ -337,6 +337,14 @@
       <input id="thr" type="range" min="30" max="90" step="5" value="50">
       <label class="sw"><span>Small display<small>0.49" 64×32 OLED</small></span><input id="small" type="checkbox"></label>
       <label class="sw"><span>Detailed live picture<small>Sharper, but only 1–2 frames a second over Bluetooth</small></span><input id="liveBig" type="checkbox"></label>
+      <label class="sw"><span>Object boxes on the glasses<small>Outlines with names, like the camera view. Off: a text list</small></span><input id="boxGlasses" type="checkbox"></label>
+      <label for="orient" style="font-size:13px">Display orientation <small style="opacity:.7">(for the lens + beam-splitter)</small></label>
+      <select id="orient" style="width:100%;padding:8px;border-radius:8px;background:transparent;color:inherit;border:1px solid currentColor;font:inherit">
+        <option value="0">Normal</option>
+        <option value="1">Mirrored (left-right)</option>
+        <option value="2">Upside down</option>
+        <option value="3">Mirrored + upside down</option>
+      </select>
     </div>
     <div class="panel">
       <p class="lab"><span>Privacy</span></p>
@@ -389,9 +397,19 @@ $('model').onchange = e => store.set('halo_model', e.target.value.trim());
 $('speak').onchange = e => store.set('halo_link_speak', e.target.checked ? '1' : '0');
 $('speakGlasses').onchange = e => store.set('halo_link_speak_glasses', e.target.checked ? '1' : '0');
 $('chime').onchange = e => store.set('halo_link_chime', e.target.checked ? '1' : '0');
-$('small').onchange = e => { store.set('halo_link_small', e.target.checked ? '1' : '0'); show(shown); };
+$('small').onchange = e => {
+  store.set('halo_link_small', e.target.checked ? '1' : '0'); show(shown);
+  if (chCtrl) chCtrl.writeValueWithResponse(new Uint8Array([e.target.checked ? 109 : 77])).catch(() => {});   // 'm' small / 'M' big, on the glasses too
+};
 $('liveBig').checked = store.get('halo_link_live') === '2';
+$('boxGlasses').checked = store.get('halo_link_boxes') !== '0';
+$('boxGlasses').onchange = e => { store.set('halo_link_boxes', e.target.checked ? '1' : '0'); lastBoxSig = ''; shown = ''; showDetections(); };
 $('liveBig').onchange = e => { store.set('halo_link_live', e.target.checked ? '2' : '1'); sendLiveSize(); };
+$('orient').value = store.get('halo_link_orient') || '0';
+$('orient').onchange = e => {        // the beam-splitter reflects the display, so it usually needs mirroring
+  store.set('halo_link_orient', e.target.value);
+  if (chCtrl) chCtrl.writeValueWithResponse(new Uint8Array([79, 48 + Number(e.target.value)])).catch(() => {});   // 'O' + 0..3
+};
 $('thr').oninput = e => { $('thrVal').textContent = e.target.value + '%'; store.set('halo_link_thr', e.target.value); };
 const threshold = () => +$('thr').value / 100;
 
@@ -464,7 +482,9 @@ function renderDetChips() {
   if (!lastDets.length) { const c = document.createElement('span'); c.className = 'chip muted'; c.textContent = mode === 'offline' ? 'no feed' : 'scanning...'; el.appendChild(c); return; }
   lastDets.forEach(d => { const c = document.createElement('span'); c.className = 'chip' + (watchSet.has(d.class) ? ' warn' : ''); c.textContent = `${d.class} ${Math.round(d.score*100)}%`; el.appendChild(c); });
 }
+let srcW = 0, srcH = 0;
 function processDetections(src, dets) {
+  srcW = src.naturalWidth || src.videoWidth || 0; srcH = src.naturalHeight || src.videoHeight || 0;
   lastDets = dets.filter(d => d.score >= threshold());
   drawBoxes(src, lastDets);
   renderDetChips();
@@ -569,19 +589,49 @@ function show(text) {
   sendText(text);
 }
 let textBusy = false, textPending = null;
-async function sendText(text) {
+function sendText(text) { sendRaw(new TextEncoder().encode(ascii(text).slice(0, 180))); }
+async function sendRaw(bytes) {                // only the newest message is sent if the link is busy
   if (!chText) return;
-  textPending = ascii(text).slice(0, 180);
+  textPending = bytes;
   if (textBusy) return;
   textBusy = true;
   while (textPending !== null) {
     const t = textPending; textPending = null;
-    try { await chText.writeValueWithResponse(new TextEncoder().encode(t)); } catch (e) { console.warn(e); }
+    try { await chText.writeValueWithResponse(t); } catch (e) { console.warn(e); }
   }
   textBusy = false;
 }
+// Object boxes on the glasses: up to 4 detections as outlines with names (firmware: parseBoxes).
+// Message: 0x01, count, then per box x, y, w, h (0..255 of the frame), name length, name.
+let lastBoxSig = '', lastBoxAt = 0;
+function sendBoxes(dets) {
+  if (!srcW || !srcH) return;
+  const n255 = (v, max) => Math.max(0, Math.min(255, Math.round(v / max * 255)));
+  const list = dets.slice(0, 4).map(d => ({ x: n255(d.bbox[0], srcW), y: n255(d.bbox[1], srcH),
+    w: n255(d.bbox[2], srcW), h: n255(d.bbox[3], srcH), name: ascii(d.class).slice(0, 12) }));
+  const sig = JSON.stringify(list);
+  if (sig === lastBoxSig && Date.now() - lastBoxAt < 1500) return;   // unchanged: just keep it alive now and then
+  if (Date.now() - lastBoxAt < 150) return;                          // at most ~6 updates a second
+  lastBoxSig = sig; lastBoxAt = Date.now(); shown = '';
+  const bytes = [1, list.length];
+  list.forEach(b => { bytes.push(b.x, b.y, b.w, b.h, b.name.length); for (const ch of b.name) bytes.push(ch.charCodeAt(0)); });
+  // local copy of what the glasses show
+  const small = $('small').checked, c = $('oled'), g = c.getContext('2d');
+  const W = small ? 64 : 128, H = small ? 32 : 64;
+  c.width = W; c.height = H; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = g.fillStyle = '#9fe9ff'; g.lineWidth = 1; g.font = `${small ? 6 : 7}px monospace`;
+  list.forEach(b => {
+    const x = Math.floor(b.x * W / 256), y = Math.floor(b.y * H / 256);
+    const w = Math.max(3, Math.floor(b.w * W / 256)), h = Math.max(3, Math.floor(b.h * H / 256));
+    g.strokeRect(x + 0.5, y + 0.5, Math.min(w, W - x) - 1, Math.min(h, H - y) - 1);
+    const ch = small ? 6 : 7;
+    g.fillText(b.name, x + 1, y >= ch + 1 ? y - 1 : Math.min(H - 1, y + ch + 1));
+  });
+  sendRaw(new Uint8Array(bytes));
+}
 function showDetections() {
   if (Date.now() < answerUntil) return;
+  if ($('boxGlasses').checked) { sendBoxes(lastDets); return; }
   const top = lastDets.slice(0, 3).map(d => `${d.class} ${Math.round(d.score*100)}%`);
   const t = top.length ? top.join('\n') : 'HALO\nlooking...';
   if (t !== shown) show(t);
@@ -863,6 +913,8 @@ $('connect').onclick = async () => {
     $('connect').disabled = true;
     await chCtrl.writeValueWithResponse(new Uint8Array([81])).catch(() => {});   // 'Q': ask for HUD / shade state
     await chCtrl.writeValueWithResponse(new Uint8Array([store.get('halo_link_live') === '2' ? 50 : 49])).catch(() => {});   // live picture size
+    await chCtrl.writeValueWithResponse(new Uint8Array([$('small').checked ? 109 : 77])).catch(() => {});   // display size: 'm' small / 'M' big
+    await chCtrl.writeValueWithResponse(new Uint8Array([79, 48 + Number($('orient').value)])).catch(() => {});   // orientation: 'O' + 0..3
     show('HALO\nconnected');
     requestFrame();
   } catch (e) {
